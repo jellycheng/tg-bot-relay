@@ -1,0 +1,46 @@
+app:
+  name: tg-bot-relay
+  mode: debug
+  host: 0.0.0.0
+  port: 8080
+  cors_origins: ["*"]
+
+database:
+  host: 127.0.0.1
+  port: 13306
+  user: root
+  password: demo
+  dbname: tg_bot_relay
+  max_open_conns: 50
+  max_idle_conns: 10
+  conn_max_lifetime: 3600
+  log_sql: true
+
+redis:
+  host: 127.0.0.1
+  port: 16379
+  password: demo
+  db: 0
+
+log:
+  level: debug
+  format: text
+  filename: logs/app.log
+  add_source: false
+
+admin:
+  super_username: superadmin
+  super_password: demo
+  login_max_fails: 5
+  login_lock_seconds: 600
+
+openapi:
+  enabled: true
+
+# 加解密密钥。服务正式使用后不要修改此值，否则已加密数据无法解密。
+crypto:
+  secret: "devSI6tpLR899TwJeKUagkHcKazs0WgVFfI8NHyTEYE"
+
+# Telegram setWebhook 回调地址。%d 替换为 Bot id。环境变量 TELEGRAM_WEBHOOK_URL 可覆盖。
+telegram:
+  webhook_url: "https://bot.yourdomain.com/tgwebhook/telegram%d"

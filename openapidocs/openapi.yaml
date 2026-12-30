@@ -1,0 +1,133 @@
+openapi: 3.2.1
+info:
+  title: 对外端提供接口
+  version: 1.0.0
+  description: Telegram Bot API 中继网关的对外接口。当前包括首页、/health、/healthz、Telegram 回调，以及接口文档。文档默认开启，可用 YAML 的 openapi.enabled 或环境变量 OPENAPI_ENABLED 关闭。
+servers:
+  - url: http://127.0.0.1:8080
+    description: local go run
+  - url: http://127.0.0.1:18080
+    description: docker host mapping
+paths:
+  /:
+    get:
+      summary: 首页
+      operationId: getIndex
+      responses:
+        "200":
+          description: 服务信息
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /tgwebhook/telegram{id}:
+    post:
+      summary: 接收 Telegram 回调
+      operationId: receiveTelegramWebhook
+      description: 路径格式为 /tgwebhook/telegram%d，其中数字是 Bot id。例如 /tgwebhook/telegram9。id 能在数据库中匹配到 Bot 时返回 HTTP 200，并在日志中打印收到的 body。Bot 不存在时返回 404。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Bot id
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: 已匹配到 Bot
+        "404":
+          description: Bot 不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /health:
+    get:
+      summary: 存活检查
+      operationId: getHealth
+      responses:
+        "200":
+          description: 进程存活，不探测依赖
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /healthz:
+    get:
+      summary: 依赖健康检查
+      operationId: getHealthz
+      responses:
+        "200":
+          description: 依赖可用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "503":
+          description: 依赖不可用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /docs:
+    get:
+      summary: 接口文档页面
+      operationId: getDocs
+      description: 返回 Scalar 接口文档页面。默认开启。关闭文档后该路由返回 404。
+      responses:
+        "200":
+          description: 接口文档页面
+          content:
+            text/html:
+              schema:
+                type: string
+        "404":
+          description: 文档路由已关闭，或页面文件不存在
+  /openapi.yaml:
+    get:
+      summary: 对外端 OpenAPI 文档
+      operationId: getOpenAPI
+      description: 返回 openapidocs/openapi.yaml。默认开启。以 text/plain 内联展示，浏览器直接打开时不下载文件。YAML 的 openapi.enabled 或环境变量 OPENAPI_ENABLED 可关闭；关闭后该路由返回 404。环境变量会覆盖 YAML。
+      responses:
+        "200":
+          description: 对外端 OpenAPI 文档，浏览器内联展示
+          content:
+            text/plain:
+              schema:
+                type: string
+        "404":
+          description: 文档路由已关闭，或文件不存在
+  /openapi_manage.yaml:
+    get:
+      summary: 管理端 OpenAPI 文档
+      operationId: getOpenAPIManage
+      description: 返回 openapidocs/openapi_manage.yaml。默认开启。以 text/plain 内联展示，浏览器直接打开时不下载文件。关闭文档后该路由返回 404。
+      responses:
+        "200":
+          description: 管理端 OpenAPI 文档，浏览器内联展示
+          content:
+            text/plain:
+              schema:
+                type: string
+        "404":
+          description: 文档路由已关闭，或文件不存在
+components:
+  schemas:
+    Response:
+      type: object
+      required: [code, msg]
+      properties:
+        code:
+          type: integer
+          example: 0
+        msg:
+          type: string
+          example: ok
+        data:
+          type: object

@@ -1,0 +1,12 @@
+.git
+.gitignore
+.idea
+.vscode
+.DS_Store
+.env
+logs
+bin
+tmp
+*.log
+README.md
+docs

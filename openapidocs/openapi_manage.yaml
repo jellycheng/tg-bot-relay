@@ -1,0 +1,401 @@
+openapi: 3.2.1
+info:
+  title: 管理端接口
+  version: 1.0.0
+  description: Telegram Bot API 中继网关的管理端接口。登录接口公开，其余管理端接口需要登录 token。
+servers:
+  - url: http://127.0.0.1:8080
+    description: local go run
+  - url: http://127.0.0.1:18080
+    description: docker host mapping
+paths:
+  /api/manage/v1/login:
+    post:
+      summary: 管理端登录
+      operationId: manageLogin
+      description: 登录成功后返回明文 token。token 由 snowflake UUID 生成，数据库中加密存储。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        "200":
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 用户名或密码错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "403":
+          description: 账号锁定或已禁用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/logout:
+    post:
+      summary: 管理端退出
+      operationId: manageLogout
+      security:
+        - bearerAuth: []
+      description: 将当前登录 token 标记为失效。同一账号的其他 token 保持有效。
+      responses:
+        "200":
+          description: 退出成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/admins:
+    post:
+      summary: 管理员列表
+      operationId: manageAdminList
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                page:
+                  type: integer
+                  default: 1
+                page_size:
+                  type: integer
+                  default: 20
+                  maximum: 100
+                name:
+                  type: string
+                  description: 姓名，模糊搜索
+                username:
+                  type: string
+                  description: 用户名，模糊搜索
+                status:
+                  type: integer
+                  description: 状态。不传或 -1 表示不限，0 禁用，1 正常
+                  default: -1
+                  enum: [-1, 0, 1]
+                is_super_admin:
+                  type: integer
+                  description: 是否超级管理员。不传或 -1 表示不限，0 否，1 是
+                  default: -1
+                  enum: [-1, 0, 1]
+                start_time:
+                  type: string
+                  description: 创建时间起点，支持日期、日期时间、RFC3339 或 Unix 秒
+                end_time:
+                  type: string
+                  description: 创建时间终点，支持日期、日期时间、RFC3339 或 Unix 秒
+                updated_start_time:
+                  type: string
+                  description: 更新时间起点，支持日期、日期时间、RFC3339 或 Unix 秒
+                updated_end_time:
+                  type: string
+                  description: 更新时间终点，支持日期、日期时间、RFC3339 或 Unix 秒
+      responses:
+        "200":
+          description: 管理员列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/bots:
+    post:
+      summary: 新增 TG Bot
+      operationId: manageBotCreate
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secret_token, bot_token]
+              properties:
+                secret_token:
+                  type: string
+                  description: 用于 X-Telegram-Bot-Api-Secret-Token 验证
+                name:
+                  type: string
+                  description: Bot 显示名称，可选
+                bot_token:
+                  type: string
+                  description: Bot Token，入库前加密
+                relay_url:
+                  type: string
+                  description: 收到 TG 内容后的中转地址，非空时必须是 http 或 https
+                remark:
+                  type: string
+                  description: 备注，可选
+      responses:
+        "200":
+          description: 新增成功，不返回 bot_token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误或 secret_token 已存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/bots/update:
+    post:
+      summary: 修改 TG Bot
+      operationId: manageBotUpdate
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                secret_token:
+                  type: string
+                name:
+                  type: string
+                bot_token:
+                  type: string
+                  description: 传入时重新加密保存，不传则保持原 Token
+                relay_url:
+                  type: string
+                  description: 非空时必须是 http 或 https
+                remark:
+                  type: string
+                  description: 备注，传入才更新
+      responses:
+        "200":
+          description: 修改成功，不返回 bot_token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误或 secret_token 已存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: Bot 不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/bots/list:
+    post:
+      summary: 查询 TG Bot
+      operationId: manageBotList
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                page:
+                  type: integer
+                  default: 1
+                page_size:
+                  type: integer
+                  default: 20
+                  maximum: 100
+                id:
+                  type: integer
+                name:
+                  type: string
+                  description: Bot 显示名称，模糊搜索
+                secret_token:
+                  type: string
+                status:
+                  type: integer
+                  enum: [0, 1]
+      responses:
+        "200":
+          description: Bot 列表，不返回 bot_token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/bots/webhook:
+    post:
+      summary: 设置 TG Bot Webhook
+      operationId: manageBotWebhook
+      security:
+        - bearerAuth: []
+      description: 调用 Telegram setWebhook。回调地址由配置 telegram.webhook_url 和 id 生成，模板格式为 https://bot.yourdomain.com/tgwebhook/telegram%d。sync 为 true 时等待 Telegram 返回，为 false 时后台调用并立即返回。sync 不传时默认同步。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  description: Bot id，用于生成回调地址
+                sync:
+                  type: boolean
+                  description: 是否同步调用 setWebhook
+                  default: true
+      responses:
+        "200":
+          description: 同步设置成功，或异步设置已受理
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误或同步调用 Telegram 失败
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: Bot 不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/bots/status:
+    post:
+      summary: 启用或停用 TG Bot
+      operationId: manageBotStatus
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, status]
+              properties:
+                id:
+                  type: integer
+                status:
+                  type: integer
+                  description: 0 停用，1 启用
+                  enum: [0, 1]
+      responses:
+        "200":
+          description: 状态已更新
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: Bot 不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Response:
+      type: object
+      required: [code, msg]
+      properties:
+        code:
+          type: integer
+          example: 0
+        msg:
+          type: string
+          example: ok
+        data:
+          type: object
