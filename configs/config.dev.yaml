@@ -41,6 +41,6 @@ openapi:
 crypto:
   secret: "devSI6tpLR899TwJeKUagkHcKazs0WgVFfI8NHyTEYE"
 
-# Telegram setWebhook 回调地址。%d 替换为 Bot id。环境变量 TELEGRAM_WEBHOOK_URL 可覆盖。
+# Telegram setWebhook 对外根地址；路径 /tgwebhook/telegram{id} 由代码拼接。环境变量 TELEGRAM_WEBHOOK_URL 可覆盖。
 telegram:
-  webhook_url: "https://bot.yourdomain.com/tgwebhook/telegram%d"
+  webhook_url: "https://bot.yourdomain.com"

@@ -61,9 +61,17 @@ func (r *TgBotRepository) Create(ctx context.Context, bot *model.TgBot) error {
 		status = model.TgBotStatusEnabled
 	}
 
+	webhookStatus := bot.WebhookStatus
+	if webhookStatus != model.TgBotWebhookStatusPending &&
+		webhookStatus != model.TgBotWebhookStatusSuccess &&
+		webhookStatus != model.TgBotWebhookStatusFailed &&
+		webhookStatus != model.TgBotWebhookStatusCancelled {
+		webhookStatus = model.TgBotWebhookStatusPending
+	}
+
 	result, err := sess.InsertInto(tgBotTable).
-		Columns("secret_token", "name", "bot_token", "relay_url", "remark", "status").
-		Values(secretToken, strings.TrimSpace(bot.Name), encrypted, strings.TrimSpace(bot.RelayURL), strings.TrimSpace(bot.Remark), status).
+		Columns("secret_token", "name", "bot_token", "relay_url", "remark", "status", "webhook_status").
+		Values(secretToken, strings.TrimSpace(bot.Name), encrypted, strings.TrimSpace(bot.RelayURL), strings.TrimSpace(bot.Remark), status, webhookStatus).
 		ExecContext(ctx)
 	if err != nil {
 		return err
@@ -80,6 +88,7 @@ func (r *TgBotRepository) Create(ctx context.Context, bot *model.TgBot) error {
 	bot.RelayURL = strings.TrimSpace(bot.RelayURL)
 	bot.Remark = strings.TrimSpace(bot.Remark)
 	bot.Status = status
+	bot.WebhookStatus = webhookStatus
 	return nil
 }
 
@@ -178,6 +187,15 @@ func (r *TgBotRepository) UpdateStatus(ctx context.Context, id uint64, status in
 		return err
 	}
 	_, err = sess.Update(tgBotTable).Set("status", status).Where("id = ?", id).ExecContext(ctx)
+	return err
+}
+
+func (r *TgBotRepository) UpdateWebhookStatus(ctx context.Context, id uint64, webhookStatus int8) error {
+	sess, err := r.session()
+	if err != nil {
+		return err
+	}
+	_, err = sess.Update(tgBotTable).Set("webhook_status", webhookStatus).Where("id = ?", id).ExecContext(ctx)
 	return err
 }
 

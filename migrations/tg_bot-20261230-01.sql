@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS `tg_bot` (
   `relay_url` varchar(512) NOT NULL DEFAULT '' COMMENT '中转地址，收到TG内容后转发到该地址',
   `remark` varchar(255) NOT NULL DEFAULT '' COMMENT '备注',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态 0.禁用 1.正常',
+  `webhook_status` tinyint NOT NULL DEFAULT '0' COMMENT 'Webhook状态 0待设置 1设置成功 2设置失败 3取消设置',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),

@@ -53,8 +53,7 @@ type tgBotStatusRequest struct {
 }
 
 type tgBotWebhookRequest struct {
-	ID   uint64 `json:"id"`
-	Sync *bool  `json:"sync"`
+	ID uint64 `json:"id"`
 }
 
 // Create POST /api/manage/v1/bots
@@ -145,16 +144,27 @@ func (h *TgBotManageHandler) SetWebhook(c *gin.Context) {
 		response.BadRequest(c, "invalid request")
 		return
 	}
-	sync := true
-	if req.Sync != nil {
-		sync = *req.Sync
-	}
-	result, err := h.service.SetWebhook(c.Request.Context(), req.ID, sync)
+	bot, err := h.service.SetWebhook(c.Request.Context(), req.ID)
 	if err != nil {
 		writeTgBotError(c, err, "set webhook failed")
 		return
 	}
-	response.OK(c, result)
+	response.OK(c, bot)
+}
+
+// DeleteWebhook POST /api/manage/v1/bots/webhook/delete
+func (h *TgBotManageHandler) DeleteWebhook(c *gin.Context) {
+	var req tgBotWebhookRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+	bot, err := h.service.DeleteWebhook(c.Request.Context(), req.ID)
+	if err != nil {
+		writeTgBotError(c, err, "delete webhook failed")
+		return
+	}
+	response.OK(c, bot)
 }
 
 func writeTgBotError(c *gin.Context, err error, fallback string) {
@@ -165,6 +175,8 @@ func writeTgBotError(c *gin.Context, err error, fallback string) {
 		response.BadRequest(c, "secret_token already exists")
 	case errors.Is(err, service.ErrTgBotWebhook):
 		response.BadRequest(c, "set webhook failed")
+	case errors.Is(err, service.ErrTgBotDeleteWebhook):
+		response.BadRequest(c, "delete webhook failed")
 	case errors.Is(err, service.ErrTgBotNotFound):
 		response.NotFound(c, "bot not found")
 	default:

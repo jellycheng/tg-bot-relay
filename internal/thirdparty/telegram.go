@@ -1,6 +1,7 @@
 package thirdparty
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -22,23 +23,28 @@ type APICall struct {
 }
 
 // SetTelegramWebhook 调用 Telegram setWebhook，并带上 secret_token。
-// 返回值记录传给 tgbotapi 的参数和方法返回结果。
 func SetTelegramWebhook(botToken, webhookURL, secretToken string) (APICall, error) {
-	return setTelegramWebhook(tgbotapi.APIEndpoint, botToken, webhookURL, secretToken)
-}
-
-func setTelegramWebhook(apiEndpoint, botToken, webhookURL, secretToken string) (APICall, error) {
 	if _, err := tgbotapi.NewWebhook(webhookURL); err != nil {
-		return APICall{}, err
+		return APICall{Method: "setWebhook"}, err
 	}
-
 	params := tgbotapi.Params{
 		"url":          webhookURL,
 		"secret_token": secretToken,
 	}
-	call := APICall{
-		Method:        "setWebhook",
-		RequestParams: utils.ToJson(redactParams(params)),
+	return invokeTelegram(tgbotapi.APIEndpoint, botToken, "setWebhook", params)
+}
+
+// DeleteTelegramWebhook 调用 Telegram deleteWebhook。
+func DeleteTelegramWebhook(botToken string) (APICall, error) {
+	return invokeTelegram(tgbotapi.APIEndpoint, botToken, "deleteWebhook", nil)
+}
+
+func invokeTelegram(apiEndpoint, botToken, method string, params tgbotapi.Params) (APICall, error) {
+	call := APICall{Method: method}
+	if params != nil {
+		call.RequestParams = utils.ToJson(redactParams(params))
+	} else {
+		call.RequestParams = "{}"
 	}
 
 	client := &http.Client{Timeout: telegramRequestTimeout}
@@ -48,15 +54,29 @@ func setTelegramWebhook(apiEndpoint, botToken, webhookURL, secretToken string) (
 		return call, err
 	}
 
-	resp, err := bot.MakeRequest("setWebhook", params)
+	resp, err := bot.MakeRequest(method, params)
 	if resp != nil {
 		call.ResponseResult = redactToken(utils.ToJson(resp), botToken)
+		call.Success = resp.Ok
+		if !resp.Ok {
+			call.ErrorMessage = strings.TrimSpace(resp.Description)
+			if resp.ErrorCode != 0 && call.ErrorMessage == "" {
+				call.ErrorMessage = fmt.Sprintf("telegram error_code %d", resp.ErrorCode)
+			}
+		}
 	}
 	if err != nil {
-		call.ErrorMessage = redactToken(err.Error(), botToken)
+		if call.ErrorMessage == "" {
+			call.ErrorMessage = redactToken(err.Error(), botToken)
+		}
 		return call, err
 	}
-	call.Success = true
+	if !call.Success {
+		if call.ErrorMessage == "" {
+			call.ErrorMessage = fmt.Sprintf("telegram %s returned ok=false", method)
+		}
+		return call, fmt.Errorf("%s", call.ErrorMessage)
+	}
 	return call, nil
 }
 

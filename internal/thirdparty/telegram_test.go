@@ -32,7 +32,8 @@ func TestSetTelegramWebhookRecordsMethodParamsAndResult(t *testing.T) {
 	}))
 	defer server.Close()
 
-	call, err := setTelegramWebhook(server.URL+"/bot%s/%s", botToken, webhookURL, secretToken)
+	params := map[string]string{"url": webhookURL, "secret_token": secretToken}
+	call, err := invokeTelegram(server.URL+"/bot%s/%s", botToken, "setWebhook", params)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,11 +41,11 @@ func TestSetTelegramWebhookRecordsMethodParamsAndResult(t *testing.T) {
 		t.Fatalf("call = %+v", call)
 	}
 
-	var params map[string]string
-	if err := utils.ReadJsonByByte([]byte(call.RequestParams), &params); err != nil {
+	var loggedParams map[string]string
+	if err := utils.ReadJsonByByte([]byte(call.RequestParams), &loggedParams); err != nil {
 		t.Fatal(err)
 	}
-	if params["url"] != webhookURL || params["secret_token"] != "***" {
+	if loggedParams["url"] != webhookURL || loggedParams["secret_token"] != "***" {
 		t.Fatalf("params = %s", call.RequestParams)
 	}
 	if strings.Contains(call.RequestParams, secretToken) || strings.Contains(call.ResponseResult, botToken) {
@@ -52,5 +53,24 @@ func TestSetTelegramWebhookRecordsMethodParamsAndResult(t *testing.T) {
 	}
 	if !strings.Contains(call.ResponseResult, `"ok":true`) {
 		t.Fatalf("result = %s", call.ResponseResult)
+	}
+}
+
+func TestInvokeTelegramRejectsOkFalse(t *testing.T) {
+	const botToken = "123456:secret-bot-token"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"ok":false,"error_code":400,"description":"Bad Request: invalid webhook URL"}`)
+	}))
+	defer server.Close()
+
+	call, err := invokeTelegram(server.URL+"/bot%s/%s", botToken, "setWebhook", map[string]string{"url": "https://example.com"})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if call.Success {
+		t.Fatal("expected call.Success=false")
+	}
+	if call.ErrorMessage != "Bad Request: invalid webhook URL" {
+		t.Fatalf("error message = %q", call.ErrorMessage)
 	}
 }

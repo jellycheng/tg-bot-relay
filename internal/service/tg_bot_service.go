@@ -21,15 +21,9 @@ var (
 	ErrTgBotParam       = errors.New("invalid tg bot params")
 	ErrTgBotNotFound    = errors.New("tg bot not found")
 	ErrTgBotSecretTaken = errors.New("secret token already exists")
-	ErrTgBotWebhook     = errors.New("set webhook failed")
+	ErrTgBotWebhook       = errors.New("set webhook failed")
+	ErrTgBotDeleteWebhook = errors.New("delete webhook failed")
 )
-
-// TgBotWebhookResult 设置 Telegram Webhook 的结果。
-type TgBotWebhookResult struct {
-	ID   uint64 `json:"id"`
-	URL  string `json:"url"`
-	Sync bool   `json:"sync"`
-}
 
 // TgBotListResult 管理端 Bot 列表。
 type TgBotListResult struct {
@@ -199,9 +193,8 @@ func (s *TgBotService) SetStatus(ctx context.Context, id uint64, status int8) (*
 	return s.repo.GetByID(ctx, id)
 }
 
-// SetWebhook 调用 Telegram setWebhook。sync 为 true 时等待调用结果，为 false 时在后台调用。
-// 回调地址由配置模板和 Bot id 生成。
-func (s *TgBotService) SetWebhook(ctx context.Context, id uint64, sync bool) (*TgBotWebhookResult, error) {
+// SetWebhook 同步调用 Telegram setWebhook，并按返回结果更新 webhook_status。
+func (s *TgBotService) SetWebhook(ctx context.Context, id uint64) (*model.TgBot, error) {
 	if id == 0 {
 		return nil, fmt.Errorf("%w: id is required", ErrTgBotParam)
 	}
@@ -218,24 +211,46 @@ func (s *TgBotService) SetWebhook(ctx context.Context, id uint64, sync bool) (*T
 		return nil, fmt.Errorf("%w: %s", ErrTgBotParam, err.Error())
 	}
 
-	result := &TgBotWebhookResult{ID: bot.ID, URL: webhookURL, Sync: sync}
-	if !sync {
-		go func() {
-			call, err := thirdparty.SetTelegramWebhook(bot.BotToken, webhookURL, bot.SecretToken)
-			s.saveTelegramAPILog(context.Background(), bot.ID, call)
-			if err != nil {
-				logger.Error("set telegram webhook failed", "bot_id", bot.ID, "err", redactBotToken(err, bot.BotToken))
-			}
-		}()
-		return result, nil
-	}
 	call, err := thirdparty.SetTelegramWebhook(bot.BotToken, webhookURL, bot.SecretToken)
 	s.saveTelegramAPILog(context.WithoutCancel(ctx), bot.ID, call)
+	webhookStatus := model.TgBotWebhookStatusSuccess
 	if err != nil {
+		webhookStatus = model.TgBotWebhookStatusFailed
 		logger.Error("set telegram webhook failed", "bot_id", bot.ID, "err", redactBotToken(err, bot.BotToken))
+	}
+	if updateErr := s.repo.UpdateWebhookStatus(ctx, bot.ID, webhookStatus); updateErr != nil {
+		return nil, updateErr
+	}
+	if err != nil {
 		return nil, ErrTgBotWebhook
 	}
-	return result, nil
+	return s.repo.GetByID(ctx, bot.ID)
+}
+
+// DeleteWebhook 同步调用 Telegram deleteWebhook，成功后将 webhook_status 标为取消设置。
+func (s *TgBotService) DeleteWebhook(ctx context.Context, id uint64) (*model.TgBot, error) {
+	if id == 0 {
+		return nil, fmt.Errorf("%w: id is required", ErrTgBotParam)
+	}
+
+	bot, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if bot == nil {
+		return nil, ErrTgBotNotFound
+	}
+
+	call, err := thirdparty.DeleteTelegramWebhook(bot.BotToken)
+	s.saveTelegramAPILog(context.WithoutCancel(ctx), bot.ID, call)
+	if err != nil {
+		logger.Error("delete telegram webhook failed", "bot_id", bot.ID, "err", redactBotToken(err, bot.BotToken))
+		return nil, ErrTgBotDeleteWebhook
+	}
+	if err := s.repo.UpdateWebhookStatus(ctx, bot.ID, model.TgBotWebhookStatusCancelled); err != nil {
+		return nil, err
+	}
+	return s.repo.GetByID(ctx, bot.ID)
 }
 
 func (s *TgBotService) saveTelegramAPILog(ctx context.Context, botID uint64, call thirdparty.APICall) {

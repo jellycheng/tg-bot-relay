@@ -20,7 +20,7 @@ OpenAPI    curl http://127.0.0.1:8080/openapi.yaml
 - 管理端登录锁定: 默认连续输错 5 次锁定 600 秒。可在 YAML 的 `admin.login_max_fails`、`admin.login_lock_seconds` 中配置，环境变量 `ADMIN_LOGIN_MAX_FAILS`、`ADMIN_LOGIN_LOCK_SECONDS` 会覆盖 YAML
 - OpenAPI: `GET /docs` 打开接口文档页面。`GET /openapi.yaml` 是对外端文档，`GET /openapi_manage.yaml` 是管理端文档。默认开启，YAML 浏览器用 `text/plain` 内联展示，不直接下载。可在 YAML 的 `openapi.enabled` 中关闭，`.env` 的 `OPENAPI_ENABLED` 会覆盖 YAML。关闭后返回 404
 - 加解密密钥: YAML 的 `crypto.secret`，环境变量 `CRYPTO_SECRET` 会覆盖 YAML。服务正式使用后不要修改此值，否则已加密数据无法解密
-- Telegram 回调地址: YAML 的 `telegram.webhook_url`，环境变量 `TELEGRAM_WEBHOOK_URL` 会覆盖 YAML。格式为 `https://bot.yourdomain.com/tgwebhook/telegram%d`，`%d` 替换为 Bot id。设置 Webhook 时只需传 `id`
+- Telegram 回调地址: YAML 的 `telegram.webhook_url`（对外根地址，如 `https://bot.yourdomain.com`），环境变量 `TELEGRAM_WEBHOOK_URL` 会覆盖 YAML。完整 URL 为根地址加上固定路径 `/tgwebhook/telegram{id}`。设置 Webhook 时只需传 `id`
 
 端口规划见 [ports.md](ports.md)。容器外端口以 `1` 开头：`18080 -> 8080`、`13306 -> 3306`、`16379 -> 6379`。
 
@@ -45,7 +45,7 @@ Go 服务启动时用 `github.com/joho/godotenv` 加载工作目录下的 `.env`
 - `ADMIN_LOGIN_MAX_FAILS`、`ADMIN_LOGIN_LOCK_SECONDS`：管理端登录失败次数和锁定秒数，默认 `5` 和 `600`
 - `OPENAPI_ENABLED`：是否提供 `GET /docs`、`GET /openapi.yaml`、`GET /openapi_manage.yaml`，默认 `true`。会覆盖 YAML 的 `openapi.enabled`
 - `CRYPTO_SECRET`：加解密密钥，会覆盖 YAML 的 `crypto.secret`。服务正式使用后不要修改此值，否则已加密数据无法解密
-- `TELEGRAM_WEBHOOK_URL`：Telegram 回调地址模板，会覆盖 YAML 的 `telegram.webhook_url`。`%d` 替换为 Bot id
+- `TELEGRAM_WEBHOOK_URL`：Telegram 对外根地址，会覆盖 YAML 的 `telegram.webhook_url`；路径 `/tgwebhook/telegram{id}` 由服务拼接
 
 `server` 和 `cron` 使用 `app` profile，启动时会把 `.env` 挂载到容器内 `/app/.env`。容器内会覆盖 `DB_HOST=mysql`、`DB_PORT=3306`、`REDIS_HOST=redis`、`REDIS_PORT=6379`，走 compose 内部网络。
 

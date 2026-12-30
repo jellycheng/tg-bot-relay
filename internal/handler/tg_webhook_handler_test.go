@@ -1,6 +1,23 @@
 package handler
 
-import "testing"
+import (
+	"testing"
+)
+
+func TestSecretTokenMatches(t *testing.T) {
+	if !secretTokenMatches("abc", "abc") {
+		t.Fatal("expected match")
+	}
+	if secretTokenMatches("abc", "abd") {
+		t.Fatal("expected mismatch")
+	}
+	if secretTokenMatches("abc", "ab") {
+		t.Fatal("expected length mismatch")
+	}
+	if secretTokenMatches("", "x") {
+		t.Fatal("expected empty expected to fail")
+	}
+}
 
 func TestParseTelegramWebhookID(t *testing.T) {
 	id, ok := parseTelegramWebhookID("telegram9")

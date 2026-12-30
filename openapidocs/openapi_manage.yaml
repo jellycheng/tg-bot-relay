@@ -295,7 +295,7 @@ paths:
       operationId: manageBotWebhook
       security:
         - bearerAuth: []
-      description: 调用 Telegram setWebhook。回调地址由配置 telegram.webhook_url 和 id 生成，模板格式为 https://bot.yourdomain.com/tgwebhook/telegram%d。sync 为 true 时等待 Telegram 返回，为 false 时后台调用并立即返回。sync 不传时默认同步。
+      description: 同步调用 Telegram setWebhook，解析返回的 ok/result/description。成功时将 tg_bot.webhook_status 设为 1（设置成功），失败设为 2（设置失败）。回调地址由 telegram.webhook_url 与 id 拼接为 /tgwebhook/telegram{id}。
       requestBody:
         required: true
         content:
@@ -307,19 +307,58 @@ paths:
                 id:
                   type: integer
                   description: Bot id，用于生成回调地址
-                sync:
-                  type: boolean
-                  description: 是否同步调用 setWebhook
-                  default: true
       responses:
         "200":
-          description: 同步设置成功，或异步设置已受理
+          description: 设置成功，返回 Bot（含 webhook_status）
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Response"
         "400":
-          description: 参数错误或同步调用 Telegram 失败
+          description: 参数错误或 Telegram setWebhook 失败（webhook_status 已更新为 2）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: Bot 不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/bots/webhook/delete:
+    post:
+      summary: 取消 TG Bot Webhook
+      operationId: manageBotWebhookDelete
+      security:
+        - bearerAuth: []
+      description: 同步调用 Telegram deleteWebhook。成功时将 tg_bot.webhook_status 设为 3（取消设置）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  description: Bot id
+      responses:
+        "200":
+          description: 取消成功，返回 Bot（含 webhook_status）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误或 Telegram deleteWebhook 失败
           content:
             application/json:
               schema:

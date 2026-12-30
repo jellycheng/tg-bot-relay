@@ -28,6 +28,7 @@ func RegisterToManage(r *gin.Engine, cfg *config.Config) {
 			auth.POST("/bots/list", botHandler.List)
 			auth.POST("/bots/status", botHandler.SetStatus)
 			auth.POST("/bots/webhook", botHandler.SetWebhook)
+			auth.POST("/bots/webhook/delete", botHandler.DeleteWebhook)
 		}
 	}
 }

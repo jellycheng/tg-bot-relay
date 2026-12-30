@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"crypto/subtle"
 	"io"
 	"net/http"
 	"strconv"
@@ -14,15 +15,24 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const telegramWebhookPrefix = "telegram"
+const (
+	telegramWebhookPrefix        = "telegram"
+	telegramWebhookSecretHeader  = "X-Telegram-Bot-Api-Secret-Token"
+)
 
 // TgWebhookHandler 接收 Telegram 回调。
 type TgWebhookHandler struct {
-	service *service.TgBotService
+	botService            *service.TgBotService
+	illegalRequestService *service.IllegalRequestService
+	messageService        *service.MessageService
 }
 
 func NewTgWebhookHandler(cfg *config.Config) *TgWebhookHandler {
-	return &TgWebhookHandler{service: service.NewTgBotService(cfg)}
+	return &TgWebhookHandler{
+		botService:            service.NewTgBotService(cfg),
+		illegalRequestService: service.NewIllegalRequestService(),
+		messageService:        service.NewMessageService(),
+	}
 }
 
 // Receive POST /tgwebhook/telegram%d
@@ -33,7 +43,13 @@ func (h *TgWebhookHandler) Receive(c *gin.Context) {
 		return
 	}
 
-	bot, err := h.service.GetByID(c.Request.Context(), id)
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+
+	bot, err := h.botService.GetByID(c.Request.Context(), id)
 	if err != nil {
 		response.Internal(c, "query bot failed")
 		return
@@ -43,13 +59,62 @@ func (h *TgWebhookHandler) Receive(c *gin.Context) {
 		return
 	}
 
-	body, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		response.BadRequest(c, "invalid request")
+	headerToken := strings.TrimSpace(c.GetHeader(telegramWebhookSecretHeader))
+	if !secretTokenMatches(bot.SecretToken, headerToken) {
+		if len(body) > 0 {
+			h.illegalRequestService.Record(
+				c.Request.Context(),
+				requestURL(c),
+				c.Request.Method,
+				string(body),
+			)
+		}
+		response.Unauthorized(c, "invalid secret token")
 		return
 	}
+
+	if _, err := h.messageService.RecordValidatedWebhook(
+		c.Request.Context(),
+		bot,
+		requestURL(c),
+		c.Request.Method,
+		string(body),
+	); err != nil {
+		logger.Error("save validated webhook message failed", "bot_id", bot.ID, "err", err)
+		response.Internal(c, "save message failed")
+		return
+	}
+
 	logger.Info("telegram webhook received", "bot_id", bot.ID, "body", string(body))
 	c.Status(http.StatusOK)
+}
+
+func secretTokenMatches(expected, got string) bool {
+	if expected == "" {
+		return false
+	}
+	if len(expected) != len(got) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(expected), []byte(got)) == 1
+}
+
+func requestURL(c *gin.Context) string {
+	if c == nil || c.Request == nil || c.Request.URL == nil {
+		return ""
+	}
+	uri := c.Request.URL.RequestURI()
+	host := strings.TrimSpace(c.Request.Host)
+	if host == "" {
+		return uri
+	}
+	scheme := "http"
+	if c.Request.TLS != nil {
+		scheme = "https"
+	} else if proto := strings.TrimSpace(c.GetHeader("X-Forwarded-Proto")); proto != "" {
+		scheme = proto
+	}
+	return scheme + "://" + host + uri
 }
 
 func parseTelegramWebhookID(name string) (uint64, bool) {

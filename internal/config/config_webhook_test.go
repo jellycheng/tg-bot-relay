@@ -8,7 +8,7 @@ import (
 
 func TestTelegramWebhookURL(t *testing.T) {
 	cfg := &Config{Telegram: TelegramConfig{
-		WebhookURL: "https://bot.yourdomain.com/tgwebhook/telegram%d",
+		WebhookURL: "https://bot.yourdomain.com",
 	}}
 	got, err := cfg.TelegramWebhookURL(1)
 	if err != nil {
@@ -19,30 +19,25 @@ func TestTelegramWebhookURL(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 
-	padded := &Config{Telegram: TelegramConfig{
-		WebhookURL: "https://bot.yourdomain.com/tgwebhook/telegram%02d",
+	trailing := &Config{Telegram: TelegramConfig{
+		WebhookURL: "https://bot.yourdomain.com/",
 	}}
-	got, err = padded.TelegramWebhookURL(1)
+	got, err = trailing.TelegramWebhookURL(1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "https://bot.yourdomain.com/tgwebhook/telegram01" {
-		t.Fatalf("padded url = %q", got)
+	if got != want {
+		t.Fatalf("trailing slash: got %q, want %q", got, want)
 	}
 }
 
-func TestTelegramWebhookURLRejectsBadTemplate(t *testing.T) {
+func TestTelegramWebhookURLRejectsBadBase(t *testing.T) {
 	cfg := &Config{}
 	if _, err := cfg.TelegramWebhookURL(1); err == nil {
-		t.Fatal("expected error for empty template")
+		t.Fatal("expected error for empty base url")
 	}
 
-	cfg.Telegram.WebhookURL = "https://bot.yourdomain.com/tgwebhook/telegram"
-	if _, err := cfg.TelegramWebhookURL(1); err == nil {
-		t.Fatal("expected error when template has no id placeholder")
-	}
-
-	cfg.Telegram.WebhookURL = "ftp://bot.yourdomain.com/tgwebhook/telegram%d"
+	cfg.Telegram.WebhookURL = "ftp://bot.yourdomain.com"
 	if _, err := cfg.TelegramWebhookURL(1); err == nil {
 		t.Fatal("expected error for non-http url")
 	}
@@ -51,12 +46,12 @@ func TestTelegramWebhookURLRejectsBadTemplate(t *testing.T) {
 func TestLoadTelegramWebhookURLEnvOverride(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
-	content := []byte("telegram:\n  webhook_url: \"https://bot.yourdomain.com/tgwebhook/telegram%d\"\n")
+	content := []byte("telegram:\n  webhook_url: \"https://bot.yourdomain.com\"\n")
 	if err := os.WriteFile(path, content, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	t.Setenv("TELEGRAM_WEBHOOK_URL", "https://example.com/tgwebhook/telegram%d")
+	t.Setenv("TELEGRAM_WEBHOOK_URL", "https://example.com")
 	cfg, err := Load(path)
 	if err != nil {
 		t.Fatal(err)

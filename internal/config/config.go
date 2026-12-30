@@ -30,8 +30,11 @@ type Config struct {
 	Telegram TelegramConfig `yaml:"telegram"`
 }
 
+// telegramWebhookPathFormat 与路由 POST /tgwebhook/:name 一致，name 为 telegram{id}。
+const telegramWebhookPathFormat = "/tgwebhook/telegram%d"
+
 // TelegramConfig Telegram 回调地址。环境变量可覆盖 YAML。
-// WebhookURL 是带一个整数占位符的地址模板，占位符会替换为 Bot id。
+// WebhookURL 是对外访问本服务的根地址（scheme + host，可选端口），不含路径。
 type TelegramConfig struct {
 	WebhookURL string `yaml:"webhook_url"`
 }
@@ -255,22 +258,20 @@ func applyEnvOverrides(cfg *Config) {
 	}
 }
 
-// TelegramWebhookURL 用配置模板和 Bot id 生成 Telegram 回调地址。
+// TelegramWebhookURL 用配置的根地址和 Bot id 生成 Telegram 回调地址。
 func (c *Config) TelegramWebhookURL(id uint64) (string, error) {
 	if c == nil {
 		return "", fmt.Errorf("telegram webhook url is not configured")
 	}
-	tmpl := strings.TrimSpace(c.Telegram.WebhookURL)
-	if tmpl == "" {
+	base := strings.TrimSpace(c.Telegram.WebhookURL)
+	base = strings.TrimRight(base, "/")
+	if base == "" {
 		return "", fmt.Errorf("telegram webhook url is not configured")
 	}
-	built := fmt.Sprintf(tmpl, id)
-	if built == tmpl || strings.Contains(built, "%!") {
-		return "", fmt.Errorf("telegram webhook url is invalid")
-	}
-	if !utils.IsHTTPURL(built) {
+	if !utils.IsHTTPURL(base) {
 		return "", fmt.Errorf("telegram webhook url must be http or https")
 	}
+	built := base + fmt.Sprintf(telegramWebhookPathFormat, id)
 	return built, nil
 }
 

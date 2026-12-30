@@ -24,7 +24,7 @@ paths:
     post:
       summary: 接收 Telegram 回调
       operationId: receiveTelegramWebhook
-      description: 路径格式为 /tgwebhook/telegram%d，其中数字是 Bot id。例如 /tgwebhook/telegram9。id 能在数据库中匹配到 Bot 时返回 HTTP 200，并在日志中打印收到的 body。Bot 不存在时返回 404。
+      description: 路径格式为 /tgwebhook/telegram%d，其中数字是 Bot id。例如 /tgwebhook/telegram9。请求头 X-Telegram-Bot-Api-Secret-Token 须与 tg_bot.secret_token 一致；校验通过后写入 message 表（relay_status 为待中转）并返回 HTTP 200。Bot 不存在返回 404；Secret Token 错误返回 401，且 body 非空时写入 illegal_request_log。
       parameters:
         - name: id
           in: path
@@ -32,6 +32,12 @@ paths:
           description: Bot id
           schema:
             type: integer
+        - name: X-Telegram-Bot-Api-Secret-Token
+          in: header
+          required: true
+          description: 与 Bot 配置的 secret_token 一致
+          schema:
+            type: string
       requestBody:
         required: false
         content:
@@ -41,6 +47,8 @@ paths:
       responses:
         "200":
           description: 已匹配到 Bot
+        "401":
+          description: Secret Token 校验失败
         "404":
           description: Bot 不存在
           content:

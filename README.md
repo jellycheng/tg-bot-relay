@@ -6,15 +6,13 @@
 
 Telegram Bot API Relay 是一个基于 Go 语言开发的反向代理/中继服务，用于统一管理多个 Telegram Bot 的 Webhook 回调。它将 Telegram 服务器推送的消息请求，按照路由规则分发到后端不同的业务服务，同时提供安全校验、限流、日志与监控能力。
 
-当前仓库已完成 Go 服务骨架：Gin HTTP、dbr/MySQL、Redis、slog 日志，以及管理端账号表和 TG Bot 配置。
-
 # 核心特性
 
-多 Bot 路由：基于 URL 路径或 Token 自动识别并分发到对应后端服务
-安全鉴权：校验 X-Telegram-Bot-Api-Secret-Token，防伪造请求
-异步处理：快速响应 Telegram，业务逻辑异步执行，避免超时重试
-幂等去重：基于 update_id 去重，防止 Telegram 重试导致重复消费
-可观测性：内置结构化日志与健康检查
+- 多 Bot 路由：基于 URL 路径或 Token 自动识别并分发到对应后端服务
+- 安全鉴权：校验 X-Telegram-Bot-Api-Secret-Token，防伪造请求
+- 异步处理：快速响应 Telegram，业务逻辑异步执行，避免超时重试
+- 幂等去重：基于 update_id 去重，防止 Telegram 重试导致重复消费
+- 可观测性：内置结构化日志与健康检查
 
 # 目录结构
 
@@ -31,7 +29,7 @@ Telegram Bot API Relay 是一个基于 Go 语言开发的反向代理/中继服�
 
 # 快速开始
 
-先复制环境文件。超级管理员账号和密码可写在 YAML 的 `admin.super_username`、`admin.super_password`，账号名默认 `superadmin`，密码默认 `demo`；`.env` 中的 `ADMIN_SUPER_USERNAME` 与 `ADMIN_SUPER_PASSWORD` 会覆盖 YAML。加解密密钥写在 YAML 的 `crypto.secret`，`.env` 的 `CRYPTO_SECRET` 会覆盖 YAML。服务正式使用后不要修改此值，否则已加密数据无法解密。Telegram 回调地址写在 YAML 的 `telegram.webhook_url`，`.env` 的 `TELEGRAM_WEBHOOK_URL` 会覆盖 YAML，格式为 `https://bot.yourdomain.com/tgwebhook/telegram%d`，`%d` 替换为 Bot id：
+先复制环境文件。超级管理员账号和密码可写在 YAML 的 `admin.super_username`、`admin.super_password`，账号名默认 `superadmin`，密码默认 `demo`；`.env` 中的 `ADMIN_SUPER_USERNAME` 与 `ADMIN_SUPER_PASSWORD` 会覆盖 YAML。加解密密钥写在 YAML 的 `crypto.secret`，`.env` 的 `CRYPTO_SECRET` 会覆盖 YAML。服务正式使用后不要修改此值，否则已加密数据无法解密。Telegram 对外根地址写在 YAML 的 `telegram.webhook_url`，`.env` 的 `TELEGRAM_WEBHOOK_URL` 会覆盖 YAML（如 `https://bot.yourdomain.com`）；路径 `/tgwebhook/telegram{id}` 由服务拼接：
 
 ```bash
 cp .env.example .env
@@ -84,7 +82,7 @@ docker compose --profile app down
 }
 ```
 
-更多本地说明见 [docs/local_dev.md](docs/local_dev.md)，端口规划见 [docs/ports.md](docs/ports.md)，分层约定见 [docs/architecture.md](docs/architecture.md)。Nginx HTTPS 反向代理示例见 [docs/yourdomain.conf](docs/yourdomain.conf)，将 `/tgwebhook/` 转发到本机 `18080` 并透传 Telegram Secret Token。
+更多本地说明见 [docs/local_dev.md](docs/local_dev.md)，端口规划见 [docs/ports.md](docs/ports.md)。Nginx HTTPS 反向代理示例见 [docs/yourdomain.conf](docs/yourdomain.conf)，将 `/tgwebhook/` 转发到本机 `18080` 并透传 Telegram Secret Token。
 
 # 架构设计
 
