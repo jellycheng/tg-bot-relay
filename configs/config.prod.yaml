@@ -25,7 +25,7 @@ redis:
 log:
   level: info
   format: json
-  filename: logs/app.log
+  filename: /app/logs/app.log
   add_source: false
 
 admin:

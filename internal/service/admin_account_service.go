@@ -15,11 +15,19 @@ import (
 )
 
 var (
-	ErrAdminLoginParam    = errors.New("username and password are required")
-	ErrAdminLoginFailed   = errors.New("invalid username or password")
-	ErrAdminLoginLocked   = errors.New("account is locked")
-	ErrAdminLoginDisabled = errors.New("account is disabled")
-	ErrAdminUnauthorized  = errors.New("unauthorized")
+	ErrAdminLoginParam       = errors.New("username and password are required")
+	ErrAdminLoginFailed      = errors.New("invalid username or password")
+	ErrAdminLoginLocked      = errors.New("account is locked")
+	ErrAdminLoginDisabled    = errors.New("account is disabled")
+	ErrAdminUnauthorized     = errors.New("unauthorized")
+	ErrAdminAccountParam     = errors.New("invalid admin account params")
+	ErrAdminAccountNotFound  = errors.New("admin account not found")
+	ErrAdminUsernameTaken    = errors.New("username already exists")
+	ErrAdminSuperProtected   = errors.New("super admin cannot be modified")
+	ErrAdminSelfStatus       = errors.New("cannot change own account status")
+	ErrAdminSuperAdminNeeded = errors.New("super admin required")
+	ErrAdminOldPassword      = errors.New("invalid old password")
+	ErrAdminPasswordParam    = errors.New("invalid password params")
 )
 
 // AdminAccountListResult 管理端账号列表。
@@ -63,8 +71,15 @@ func (s *AdminAccountService) GetByID(ctx context.Context, id uint64) (*model.Ad
 func (s *AdminAccountService) Create(ctx context.Context, username, password, name string) (*model.AdminAccount, error) {
 	username = strings.TrimSpace(username)
 	name = strings.TrimSpace(name)
+	password = strings.TrimSpace(password)
 	if username == "" || password == "" {
-		return nil, fmt.Errorf("username and password are required")
+		return nil, fmt.Errorf("%w: username and password are required", ErrAdminAccountParam)
+	}
+	if len([]rune(username)) > 64 {
+		return nil, fmt.Errorf("%w: username is too long", ErrAdminAccountParam)
+	}
+	if len([]rune(name)) > 64 {
+		return nil, fmt.Errorf("%w: name is too long", ErrAdminAccountParam)
 	}
 
 	existed, err := s.repo.GetByUsername(ctx, username)
@@ -72,7 +87,7 @@ func (s *AdminAccountService) Create(ctx context.Context, username, password, na
 		return nil, err
 	}
 	if existed != nil {
-		return nil, fmt.Errorf("username already exists")
+		return nil, ErrAdminUsernameTaken
 	}
 
 	hash, err := utils.HashPassword(password)
@@ -309,4 +324,170 @@ func (s *AdminAccountService) List(ctx context.Context, filter repository.AdminA
 		Page:     page,
 		PageSize: pageSize,
 	}, nil
+}
+
+// CreateBySuper 由超级管理员创建普通管理员账号。
+func (s *AdminAccountService) CreateBySuper(ctx context.Context, operator *model.AdminAccount, username, password, name string) (*model.AdminAccount, error) {
+	if operator == nil || !operator.IsSuper() {
+		return nil, ErrAdminSuperAdminNeeded
+	}
+	return s.Create(ctx, username, password, name)
+}
+
+// SetStatus 启用或停用管理员。超级管理员账号不可修改；操作者不能修改自己的状态。
+func (s *AdminAccountService) SetStatus(ctx context.Context, operatorID, id uint64, status int8) (*model.AdminAccount, error) {
+	if id == 0 {
+		return nil, fmt.Errorf("%w: id is required", ErrAdminAccountParam)
+	}
+	if status != model.AdminAccountStatusDisabled && status != model.AdminAccountStatusEnabled {
+		return nil, fmt.Errorf("%w: invalid status", ErrAdminAccountParam)
+	}
+	if operatorID == 0 {
+		return nil, ErrAdminUnauthorized
+	}
+
+	operator, err := s.repo.GetByID(ctx, operatorID)
+	if err != nil {
+		return nil, err
+	}
+	if operator == nil || !operator.IsSuper() {
+		return nil, ErrAdminSuperAdminNeeded
+	}
+
+	account, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if account == nil {
+		return nil, ErrAdminAccountNotFound
+	}
+	if account.IsSuper() {
+		return nil, ErrAdminSuperProtected
+	}
+	if account.ID == operatorID {
+		return nil, ErrAdminSelfStatus
+	}
+	if account.Status == status {
+		return account, nil
+	}
+
+	if err := s.repo.UpdateStatus(ctx, id, status); err != nil {
+		return nil, err
+	}
+	if status == model.AdminAccountStatusDisabled {
+		if err := s.tokenRepo.InvalidateByAdminID(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	return s.repo.GetByID(ctx, id)
+}
+
+// ChangeOwnName 当前登录账号修改自己的姓名（展示名）。
+func (s *AdminAccountService) ChangeOwnName(ctx context.Context, operatorID uint64, name string) (*model.AdminAccount, error) {
+	name = strings.TrimSpace(name)
+	if operatorID == 0 {
+		return nil, ErrAdminUnauthorized
+	}
+	if len([]rune(name)) > 64 {
+		return nil, fmt.Errorf("%w: name is too long", ErrAdminAccountParam)
+	}
+
+	account, err := s.repo.GetByID(ctx, operatorID)
+	if err != nil {
+		return nil, err
+	}
+	if account == nil || !account.IsEnabled() {
+		return nil, ErrAdminUnauthorized
+	}
+	if account.Name == name {
+		return account, nil
+	}
+
+	if err := s.repo.UpdateName(ctx, operatorID, name); err != nil {
+		return nil, err
+	}
+	return s.repo.GetByID(ctx, operatorID)
+}
+
+// ChangeOwnPassword 当前登录账号修改自己的密码；其他有效登录会话将失效，当前 token 保持有效。
+func (s *AdminAccountService) ChangeOwnPassword(ctx context.Context, operatorID uint64, currentToken, oldPassword, newPassword string) error {
+	oldPassword = strings.TrimSpace(oldPassword)
+	newPassword = strings.TrimSpace(newPassword)
+	if operatorID == 0 {
+		return ErrAdminUnauthorized
+	}
+	if oldPassword == "" || newPassword == "" {
+		return fmt.Errorf("%w: old_password and new_password are required", ErrAdminPasswordParam)
+	}
+	if oldPassword == newPassword {
+		return fmt.Errorf("%w: new_password must differ from old_password", ErrAdminPasswordParam)
+	}
+
+	account, err := s.repo.GetByID(ctx, operatorID)
+	if err != nil {
+		return err
+	}
+	if account == nil || !account.IsEnabled() {
+		return ErrAdminUnauthorized
+	}
+	if !utils.CheckPassword(account.Password, oldPassword) {
+		return ErrAdminOldPassword
+	}
+
+	hash, err := utils.HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.UpdatePassword(ctx, operatorID, hash); err != nil {
+		return err
+	}
+	return s.tokenRepo.InvalidateByAdminIDExceptToken(ctx, operatorID, currentToken)
+}
+
+// ResetPasswordBySuper 超级管理员重置其他管理员密码；该账号全部登录 token 将失效。
+func (s *AdminAccountService) ResetPasswordBySuper(ctx context.Context, operatorID, targetID uint64, newPassword string) (*model.AdminAccount, error) {
+	newPassword = strings.TrimSpace(newPassword)
+	if operatorID == 0 {
+		return nil, ErrAdminUnauthorized
+	}
+	if targetID == 0 {
+		return nil, fmt.Errorf("%w: id is required", ErrAdminAccountParam)
+	}
+	if newPassword == "" {
+		return nil, fmt.Errorf("%w: new_password is required", ErrAdminPasswordParam)
+	}
+
+	operator, err := s.repo.GetByID(ctx, operatorID)
+	if err != nil {
+		return nil, err
+	}
+	if operator == nil || !operator.IsSuper() {
+		return nil, ErrAdminSuperAdminNeeded
+	}
+
+	target, err := s.repo.GetByID(ctx, targetID)
+	if err != nil {
+		return nil, err
+	}
+	if target == nil {
+		return nil, ErrAdminAccountNotFound
+	}
+	if target.IsSuper() {
+		return nil, ErrAdminSuperProtected
+	}
+	if target.ID == operatorID {
+		return nil, fmt.Errorf("%w: use password change for own account", ErrAdminPasswordParam)
+	}
+
+	hash, err := utils.HashPassword(newPassword)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdatePassword(ctx, targetID, hash); err != nil {
+		return nil, err
+	}
+	if err := s.tokenRepo.InvalidateByAdminID(ctx, targetID); err != nil {
+		return nil, err
+	}
+	return s.repo.GetByID(ctx, targetID)
 }

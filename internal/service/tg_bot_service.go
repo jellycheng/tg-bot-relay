@@ -173,6 +173,36 @@ func (s *TgBotService) GetByID(ctx context.Context, id uint64) (*model.TgBot, er
 	return s.repo.GetByID(ctx, id)
 }
 
+// GetDetail 管理端 Bot 详情。不存在时返回 ErrTgBotNotFound。
+func (s *TgBotService) GetDetail(ctx context.Context, id uint64) (*model.TgBot, error) {
+	if id == 0 {
+		return nil, fmt.Errorf("%w: id is required", ErrTgBotParam)
+	}
+	bot, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if bot == nil {
+		return nil, ErrTgBotNotFound
+	}
+	return bot, nil
+}
+
+// GetDetailView 管理端 Bot 详情（含 bot_token 与按配置生成的 webhook_url）。
+func (s *TgBotService) GetDetailView(ctx context.Context, id uint64) (*model.TgBotDetail, error) {
+	bot, err := s.GetDetail(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	webhookURL := ""
+	if s.cfg != nil {
+		if u, err := s.cfg.TelegramWebhookURL(bot.ID); err == nil {
+			webhookURL = u
+		}
+	}
+	return model.TgBotToDetail(bot, webhookURL), nil
+}
+
 func (s *TgBotService) SetStatus(ctx context.Context, id uint64, status int8) (*model.TgBot, error) {
 	if id == 0 {
 		return nil, fmt.Errorf("%w: id is required", ErrTgBotParam)

@@ -129,6 +129,192 @@ func (h *AdminAccountManageHandler) List(c *gin.Context) {
 	})
 }
 
+type adminCreateRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Name     string `json:"name"`
+}
+
+// Create POST /api/manage/v1/admins/create
+func (h *AdminAccountManageHandler) Create(c *gin.Context) {
+	operator, ok := adminAccountFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "unauthorized")
+		return
+	}
+
+	var req adminCreateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+
+	account, err := h.service.CreateBySuper(c.Request.Context(), operator, req.Username, req.Password, req.Name)
+	if err != nil {
+		writeAdminAccountError(c, err, "create admin failed")
+		return
+	}
+	response.OK(c, account)
+}
+
+type adminStatusRequest struct {
+	ID     uint64 `json:"id"`
+	Status *int8  `json:"status"`
+}
+
+// SetStatus POST /api/manage/v1/admins/status
+func (h *AdminAccountManageHandler) SetStatus(c *gin.Context) {
+	operatorID, ok := adminIDFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "unauthorized")
+		return
+	}
+
+	var req adminStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+	if req.Status == nil {
+		response.BadRequest(c, "status is required")
+		return
+	}
+
+	account, err := h.service.SetStatus(c.Request.Context(), operatorID, req.ID, *req.Status)
+	if err != nil {
+		writeAdminAccountError(c, err, "update admin status failed")
+		return
+	}
+	response.OK(c, account)
+}
+
+func adminAccountFromContext(c *gin.Context) (*model.AdminAccount, bool) {
+	v, ok := c.Get(middleware.ContextAdmin)
+	if !ok {
+		return nil, false
+	}
+	account, ok := v.(*model.AdminAccount)
+	if !ok || account == nil {
+		return nil, false
+	}
+	return account, true
+}
+
+func adminIDFromContext(c *gin.Context) (uint64, bool) {
+	v, ok := c.Get(middleware.ContextAdminID)
+	if !ok {
+		return 0, false
+	}
+	id, ok := v.(uint64)
+	return id, ok && id > 0
+}
+
+type adminChangeNameRequest struct {
+	Name string `json:"name"`
+}
+
+// ChangeName POST /api/manage/v1/admins/name/change
+func (h *AdminAccountManageHandler) ChangeName(c *gin.Context) {
+	operatorID, ok := adminIDFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "unauthorized")
+		return
+	}
+
+	var req adminChangeNameRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+
+	account, err := h.service.ChangeOwnName(c.Request.Context(), operatorID, req.Name)
+	if err != nil {
+		writeAdminAccountError(c, err, "change name failed")
+		return
+	}
+	response.OK(c, account)
+}
+
+type adminChangePasswordRequest struct {
+	OldPassword string `json:"old_password"`
+	NewPassword string `json:"new_password"`
+}
+
+// ChangePassword POST /api/manage/v1/admins/password/change
+func (h *AdminAccountManageHandler) ChangePassword(c *gin.Context) {
+	operatorID, ok := adminIDFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "unauthorized")
+		return
+	}
+	token, _ := c.Get(middleware.ContextToken)
+	currentToken, _ := token.(string)
+
+	var req adminChangePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+
+	if err := h.service.ChangeOwnPassword(c.Request.Context(), operatorID, currentToken, req.OldPassword, req.NewPassword); err != nil {
+		writeAdminAccountError(c, err, "change password failed")
+		return
+	}
+	response.OK(c, gin.H{})
+}
+
+type adminResetPasswordRequest struct {
+	ID          uint64 `json:"id"`
+	NewPassword string `json:"new_password"`
+}
+
+// ResetPassword POST /api/manage/v1/admins/password/reset
+func (h *AdminAccountManageHandler) ResetPassword(c *gin.Context) {
+	operatorID, ok := adminIDFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "unauthorized")
+		return
+	}
+
+	var req adminResetPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+
+	account, err := h.service.ResetPasswordBySuper(c.Request.Context(), operatorID, req.ID, req.NewPassword)
+	if err != nil {
+		writeAdminAccountError(c, err, "reset password failed")
+		return
+	}
+	response.OK(c, account)
+}
+
+func writeAdminAccountError(c *gin.Context, err error, fallback string) {
+	switch {
+	case errors.Is(err, service.ErrAdminAccountParam):
+		response.BadRequest(c, err.Error())
+	case errors.Is(err, service.ErrAdminUsernameTaken):
+		response.BadRequest(c, "username already exists")
+	case errors.Is(err, service.ErrAdminAccountNotFound):
+		response.NotFound(c, "admin not found")
+	case errors.Is(err, service.ErrAdminSuperProtected):
+		response.BadRequest(c, "super admin cannot be modified")
+	case errors.Is(err, service.ErrAdminSelfStatus):
+		response.BadRequest(c, "cannot change own account status")
+	case errors.Is(err, service.ErrAdminSuperAdminNeeded):
+		response.Forbidden(c, "super admin required")
+	case errors.Is(err, service.ErrAdminUnauthorized):
+		response.Unauthorized(c, "unauthorized")
+	case errors.Is(err, service.ErrAdminOldPassword):
+		response.BadRequest(c, "invalid old password")
+	case errors.Is(err, service.ErrAdminPasswordParam):
+		response.BadRequest(c, err.Error())
+	default:
+		response.Internal(c, fallback)
+	}
+}
+
 func bindOptionalJSON(c *gin.Context, dst any) error {
 	if c.Request.Body == nil {
 		return nil

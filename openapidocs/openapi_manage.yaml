@@ -138,6 +138,234 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Response"
+  /api/manage/v1/admins/create:
+    post:
+      summary: 创建管理员
+      operationId: manageAdminCreate
+      security:
+        - bearerAuth: []
+      description: 仅超级管理员可调用。创建普通管理员账号（非超级管理员），默认状态为启用。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  maxLength: 64
+                password:
+                  type: string
+                name:
+                  type: string
+                  maxLength: 64
+                  description: 姓名，可选
+      responses:
+        "200":
+          description: 创建成功，不返回 password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误或用户名已存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "403":
+          description: 非超级管理员
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/admins/status:
+    post:
+      summary: 启用或停用管理员
+      operationId: manageAdminStatus
+      security:
+        - bearerAuth: []
+      description: 仅超级管理员可调用。不可修改超级管理员；不可修改自己的状态。停用时会使该账号全部有效 token 失效。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, status]
+              properties:
+                id:
+                  type: integer
+                status:
+                  type: integer
+                  description: 0 禁用，1 正常
+                  enum: [0, 1]
+      responses:
+        "200":
+          description: 状态已更新
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误或不允许的操作
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "403":
+          description: 非超级管理员
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: 管理员不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/admins/name/change:
+    post:
+      summary: 修改当前账号姓名
+      operationId: manageAdminNameChange
+      security:
+        - bearerAuth: []
+      description: 修改当前登录管理员的展示姓名（name），不影响用户名与密码。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+                  description: 展示姓名，可为空字符串
+      responses:
+        "200":
+          description: 修改成功，返回更新后的管理员信息（不含 password）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/admins/password/change:
+    post:
+      summary: 修改当前账号密码
+      operationId: manageAdminPasswordChange
+      security:
+        - bearerAuth: []
+      description: 校验原密码后更新为新密码。除当前登录 token 外，该账号其他有效 token 将失效。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_password, new_password]
+              properties:
+                old_password:
+                  type: string
+                new_password:
+                  type: string
+      responses:
+        "200":
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误或原密码不正确
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/admins/password/reset:
+    post:
+      summary: 重置其他管理员密码
+      operationId: manageAdminPasswordReset
+      security:
+        - bearerAuth: []
+      description: 仅超级管理员可调用。不可重置超级管理员；不可通过此接口修改自己的密码（请用 password/change）。重置后该账号全部 token 失效。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, new_password]
+              properties:
+                id:
+                  type: integer
+                  description: 目标管理员 id
+                new_password:
+                  type: string
+      responses:
+        "200":
+          description: 重置成功，不返回 password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误或不允许的操作
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "403":
+          description: 非超级管理员
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: 管理员不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
   /api/manage/v1/bots:
     post:
       summary: 新增 TG Bot
@@ -182,6 +410,49 @@ paths:
                 $ref: "#/components/schemas/Response"
         "401":
           description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/bots/detail:
+    post:
+      summary: TG Bot 详情
+      operationId: manageBotDetail
+      security:
+        - bearerAuth: []
+      description: 按 id 查询单条 Bot 配置。响应 data 含解密后的 bot_token、按 telegram.webhook_url 与 id 拼接的完整 webhook_url（仅本接口返回）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  description: Bot id
+      responses:
+        "200":
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: Bot 不存在
           content:
             application/json:
               schema:
@@ -272,7 +543,7 @@ paths:
                   enum: [0, 1]
       responses:
         "200":
-          description: Bot 列表，不返回 bot_token
+          description: Bot 列表，list 项含解密后的 bot_token
           content:
             application/json:
               schema:

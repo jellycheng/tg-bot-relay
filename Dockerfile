@@ -13,7 +13,7 @@ COPY . .
 RUN go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server \
  && go build -trimpath -ldflags="-s -w" -o /out/cron ./cmd/cron
 
-FROM alpine:3.21
+FROM alpine:3.23
 
 RUN apk add --no-cache ca-certificates tzdata wget \
  && adduser -D -H -u 1000 app
@@ -24,6 +24,8 @@ COPY --from=builder /out/server /out/cron /app/
 COPY configs /app/configs
 COPY migrations /app/migrations
 COPY openapidocs /app/openapidocs
+
+RUN mkdir -p /app/logs && chown -R app:app /app
 
 USER app
 

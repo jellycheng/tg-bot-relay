@@ -4,6 +4,7 @@ services:
     container_name: tg-bot-relay-mysql
     restart: unless-stopped
     environment:
+      TZ: Asia/Shanghai
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-demo}
       MYSQL_DATABASE: ${DB_NAME:-tg_bot_relay}
     ports:
@@ -41,6 +42,7 @@ services:
     volumes:
       - ./.env:/app/.env:ro
     environment:
+      TZ: Asia/Shanghai
       # 容器内走 compose 网络，覆盖 .env 里给宿主机用的地址
       SERVER_PORT: "8080"
       DB_HOST: mysql
@@ -62,6 +64,7 @@ services:
     volumes:
       - ./.env:/app/.env:ro
     environment:
+      TZ: Asia/Shanghai
       DB_HOST: mysql
       DB_PORT: "3306"
       REDIS_HOST: redis

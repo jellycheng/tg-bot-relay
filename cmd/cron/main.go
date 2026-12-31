@@ -12,11 +12,16 @@ import (
 	"tg-bot-relay/pkg/db"
 	"tg-bot-relay/pkg/logger"
 	"tg-bot-relay/pkg/redis"
+	"tg-bot-relay/pkg/tz"
 )
 
 func main() {
 	cfgPath := flag.String("config", "", "config file path")
 	flag.Parse()
+
+	if err := tz.Init(); err != nil {
+		panic("init timezone: " + err.Error())
+	}
 
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {

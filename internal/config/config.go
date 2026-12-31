@@ -256,6 +256,15 @@ func applyEnvOverrides(cfg *Config) {
 	if v := utils.Getenv("TELEGRAM_WEBHOOK_URL", ""); v != "" {
 		cfg.Telegram.WebhookURL = v
 	}
+	if v, ok := os.LookupEnv("LOG_FILENAME"); ok {
+		cfg.Log.Filename = v
+	}
+	if v := os.Getenv("LOG_LEVEL"); v != "" {
+		cfg.Log.Level = v
+	}
+	if v := os.Getenv("LOG_FORMAT"); v != "" {
+		cfg.Log.Format = v
+	}
 }
 
 // TelegramWebhookURL 用配置的根地址和 Bot id 生成 Telegram 回调地址。
@@ -298,7 +307,7 @@ func (c DatabaseConfig) mysqlConfig(withDB bool) *mysql.Config {
 	mc.Net = "tcp"
 	mc.Addr = c.Addr()
 	mc.ParseTime = true
-	mc.Loc = time.Local
+	mc.Loc = time.Local // 由 pkg/tz.Init 在启动时设为 Asia/Shanghai
 	mc.Params = map[string]string{"charset": "utf8mb4"}
 	mc.MultiStatements = true
 	if withDB {

@@ -187,3 +187,30 @@ func (r *AdminAccountRepository) Create(ctx context.Context, account *model.Admi
 	account.ID = uint64(id)
 	return nil
 }
+
+func (r *AdminAccountRepository) UpdateStatus(ctx context.Context, id uint64, status int8) error {
+	sess, err := r.session()
+	if err != nil {
+		return err
+	}
+	_, err = sess.Update(adminAccountTable).Set("status", status).Where("id = ?", id).ExecContext(ctx)
+	return err
+}
+
+func (r *AdminAccountRepository) UpdatePassword(ctx context.Context, id uint64, passwordHash string) error {
+	sess, err := r.session()
+	if err != nil {
+		return err
+	}
+	_, err = sess.Update(adminAccountTable).Set("password", passwordHash).Where("id = ?", id).ExecContext(ctx)
+	return err
+}
+
+func (r *AdminAccountRepository) UpdateName(ctx context.Context, id uint64, name string) error {
+	sess, err := r.session()
+	if err != nil {
+		return err
+	}
+	_, err = sess.Update(adminAccountTable).Set("name", name).Where("id = ?", id).ExecContext(ctx)
+	return err
+}

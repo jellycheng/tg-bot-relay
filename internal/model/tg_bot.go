@@ -28,3 +28,69 @@ type TgBot struct {
 func (b *TgBot) IsEnabled() bool {
 	return b != nil && b.Status == TgBotStatusEnabled
 }
+
+// TgBotListRow 管理端 Bot 列表项（含解密后的 bot_token）。
+type TgBotListRow struct {
+	BaseModel
+	SecretToken   string `json:"secret_token"`
+	Name          string `json:"name"`
+	BotToken      string `json:"bot_token"`
+	RelayURL      string `json:"relay_url"`
+	Remark        string `json:"remark"`
+	Status        int8   `json:"status"`
+	WebhookStatus int8   `json:"webhook_status"`
+}
+
+func TgBotToListRow(bot *TgBot) TgBotListRow {
+	if bot == nil {
+		return TgBotListRow{}
+	}
+	return TgBotListRow{
+		BaseModel:     bot.BaseModel,
+		SecretToken:   bot.SecretToken,
+		Name:          bot.Name,
+		BotToken:      bot.BotToken,
+		RelayURL:      bot.RelayURL,
+		Remark:        bot.Remark,
+		Status:        bot.Status,
+		WebhookStatus: bot.WebhookStatus,
+	}
+}
+
+func TgBotsToListRows(bots []TgBot) []TgBotListRow {
+	rows := make([]TgBotListRow, len(bots))
+	for i := range bots {
+		rows[i] = TgBotToListRow(&bots[i])
+	}
+	return rows
+}
+
+// TgBotDetail 管理端 Bot 详情 JSON（含解密后的 bot_token、完整 webhook_url）。
+type TgBotDetail struct {
+	BaseModel
+	SecretToken   string `json:"secret_token"`
+	Name          string `json:"name"`
+	BotToken      string `json:"bot_token"`
+	RelayURL      string `json:"relay_url"`
+	Remark        string `json:"remark"`
+	Status        int8   `json:"status"`
+	WebhookStatus int8   `json:"webhook_status"`
+	WebhookURL    string `json:"webhook_url"`
+}
+
+func TgBotToDetail(bot *TgBot, webhookURL string) *TgBotDetail {
+	if bot == nil {
+		return nil
+	}
+	return &TgBotDetail{
+		BaseModel:     bot.BaseModel,
+		SecretToken:   bot.SecretToken,
+		Name:          bot.Name,
+		BotToken:      bot.BotToken,
+		RelayURL:      bot.RelayURL,
+		Remark:        bot.Remark,
+		Status:        bot.Status,
+		WebhookStatus: bot.WebhookStatus,
+		WebhookURL:    webhookURL,
+	}
+}

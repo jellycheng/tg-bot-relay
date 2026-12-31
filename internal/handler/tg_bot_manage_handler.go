@@ -71,6 +71,21 @@ func (h *TgBotManageHandler) Create(c *gin.Context) {
 	response.OK(c, bot)
 }
 
+// Detail POST /api/manage/v1/bots/detail
+func (h *TgBotManageHandler) Detail(c *gin.Context) {
+	var req tgBotWebhookRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+	detail, err := h.service.GetDetailView(c.Request.Context(), req.ID)
+	if err != nil {
+		writeTgBotError(c, err, "get bot detail failed")
+		return
+	}
+	response.OK(c, detail)
+}
+
 // Update POST /api/manage/v1/bots/update
 func (h *TgBotManageHandler) Update(c *gin.Context) {
 	var req tgBotUpdateRequest
@@ -111,7 +126,7 @@ func (h *TgBotManageHandler) List(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{
-		"list":      result.List,
+		"list":      model.TgBotsToListRows(result.List),
 		"total":     result.Total,
 		"page":      result.Page,
 		"page_size": result.PageSize,

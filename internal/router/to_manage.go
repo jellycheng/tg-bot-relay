@@ -23,7 +23,13 @@ func RegisterToManage(r *gin.Engine, cfg *config.Config) {
 		{
 			auth.POST("/logout", accountHandler.Logout)
 			auth.POST("/admins", accountHandler.List)
+			auth.POST("/admins/create", accountHandler.Create)
+			auth.POST("/admins/status", accountHandler.SetStatus)
+			auth.POST("/admins/name/change", accountHandler.ChangeName)
+			auth.POST("/admins/password/change", accountHandler.ChangePassword)
+			auth.POST("/admins/password/reset", accountHandler.ResetPassword)
 			auth.POST("/bots", botHandler.Create)
+			auth.POST("/bots/detail", botHandler.Detail)
 			auth.POST("/bots/update", botHandler.Update)
 			auth.POST("/bots/list", botHandler.List)
 			auth.POST("/bots/status", botHandler.SetStatus)

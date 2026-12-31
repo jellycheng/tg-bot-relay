@@ -57,13 +57,15 @@ func resolveWriter(cfg Config) (io.Writer, io.Closer, error) {
 	dir := filepath.Dir(filename)
 	if dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, nil, fmt.Errorf("logger: create log dir: %w", err)
+			fmt.Fprintf(os.Stderr, "logger: create log dir %q: %v; using stdout only\n", dir, err)
+			return os.Stdout, nil, nil
 		}
 	}
 
 	f, err := os.OpenFile(filename, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
-		return nil, nil, fmt.Errorf("logger: open log file: %w", err)
+		fmt.Fprintf(os.Stderr, "logger: open log file %q: %v; using stdout only\n", filename, err)
+		return os.Stdout, nil, nil
 	}
 	return io.MultiWriter(os.Stdout, f), f, nil
 }

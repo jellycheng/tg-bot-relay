@@ -95,6 +95,40 @@ func (r *AdminLoginTokenRepository) InvalidateByToken(ctx context.Context, token
 	return err
 }
 
+// InvalidateByAdminIDExceptToken 使指定管理员除 keepPlainToken 外的有效 token 失效。
+func (r *AdminLoginTokenRepository) InvalidateByAdminIDExceptToken(ctx context.Context, adminID uint64, keepPlainToken string) error {
+	keepPlainToken = strings.TrimSpace(keepPlainToken)
+	sess, err := r.session()
+	if err != nil {
+		return err
+	}
+
+	var items []model.AdminLoginToken
+	_, err = sess.Select("*").From(adminLoginTokenTable).
+		Where("admin_id = ? AND status = ?", adminID, model.AdminLoginTokenStatusValid).
+		LoadContext(ctx, &items)
+	if err != nil {
+		return err
+	}
+
+	for i := range items {
+		plain, err := utils.Decrypt(items[i].Token, r.secret)
+		if err != nil {
+			continue
+		}
+		if keepPlainToken != "" && plain == keepPlainToken {
+			continue
+		}
+		if _, err := sess.Update(adminLoginTokenTable).
+			Set("status", model.AdminLoginTokenStatusInvalid).
+			Where("id = ?", items[i].ID).
+			ExecContext(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (r *AdminLoginTokenRepository) InvalidateByAdminID(ctx context.Context, adminID uint64) error {
 	sess, err := r.session()
 	if err != nil {
