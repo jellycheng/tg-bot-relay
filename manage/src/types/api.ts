@@ -15,6 +15,5 @@ export interface AdminProfile {
 
 export interface LoginData {
   token: string
-  expires_at: string
-  admin: AdminProfile
+  expires_at: string | null
 }

@@ -23,6 +23,8 @@ var (
 	ErrTgBotSecretTaken = errors.New("secret token already exists")
 	ErrTgBotWebhook       = errors.New("set webhook failed")
 	ErrTgBotDeleteWebhook = errors.New("delete webhook failed")
+	ErrTgBotAppNotFound   = errors.New("app not found")
+	ErrTgBotAppDisabled   = errors.New("app is disabled")
 )
 
 // TgBotListResult 管理端 Bot 列表。
@@ -36,6 +38,7 @@ type TgBotListResult struct {
 // TgBotService TG Bot 配置业务。
 type TgBotService struct {
 	repo    *repository.TgBotRepository
+	appRepo *repository.AppRepository
 	logRepo *repository.TelegramAPILogRepository
 	cfg     *config.Config
 }
@@ -47,18 +50,23 @@ func NewTgBotService(cfg *config.Config) *TgBotService {
 	}
 	return &TgBotService{
 		repo:    repository.NewTgBotRepository(secret),
+		appRepo: repository.NewAppRepository(secret),
 		logRepo: repository.NewTelegramAPILogRepository(),
 		cfg:     cfg,
 	}
 }
 
-func (s *TgBotService) Create(ctx context.Context, secretToken, botToken, name, relayURL, remark string) (*model.TgBot, error) {
+func (s *TgBotService) Create(ctx context.Context, secretToken, botToken, name, relayURL, remark, appID string) (*model.TgBot, error) {
 	secretToken = strings.TrimSpace(secretToken)
 	botToken = strings.TrimSpace(botToken)
 	name = strings.TrimSpace(name)
 	relayURL = strings.TrimSpace(relayURL)
 	remark = strings.TrimSpace(remark)
 	if err := validateTgBotFields(secretToken, botToken, name, relayURL, remark, true); err != nil {
+		return nil, err
+	}
+	appID = strings.TrimSpace(appID)
+	if err := s.validateBotAppID(ctx, appID); err != nil {
 		return nil, err
 	}
 
@@ -77,6 +85,7 @@ func (s *TgBotService) Create(ctx context.Context, secretToken, botToken, name, 
 		RelayURL:    relayURL,
 		Remark:      remark,
 		Status:      model.TgBotStatusEnabled,
+		AppID:       appID,
 	}
 	if err := s.repo.Create(ctx, bot); err != nil {
 		if isDuplicateKey(err) {
@@ -87,7 +96,7 @@ func (s *TgBotService) Create(ctx context.Context, secretToken, botToken, name, 
 	return s.repo.GetByID(ctx, bot.ID)
 }
 
-func (s *TgBotService) Update(ctx context.Context, id uint64, secretToken, name, botToken, relayURL, remark *string) (*model.TgBot, error) {
+func (s *TgBotService) Update(ctx context.Context, id uint64, secretToken, name, botToken, relayURL, remark, appID *string) (*model.TgBot, error) {
 	if id == 0 {
 		return nil, fmt.Errorf("%w: id is required", ErrTgBotParam)
 	}
@@ -124,6 +133,11 @@ func (s *TgBotService) Update(ctx context.Context, id uint64, secretToken, name,
 	if err := validateTgBotFields(nextSecret, nextToken, nextName, nextRelay, nextRemark, updateToken); err != nil {
 		return nil, err
 	}
+	if appID != nil {
+		if err := s.validateBotAppID(ctx, strings.TrimSpace(*appID)); err != nil {
+			return nil, err
+		}
+	}
 
 	if nextSecret != current.SecretToken {
 		existed, err := s.repo.GetBySecretToken(ctx, nextSecret)
@@ -135,7 +149,7 @@ func (s *TgBotService) Update(ctx context.Context, id uint64, secretToken, name,
 		}
 	}
 
-	if err := s.repo.Update(ctx, id, nextSecret, nextName, nextToken, nextRelay, nextRemark, updateToken); err != nil {
+	if err := s.repo.Update(ctx, id, nextSecret, nextName, nextToken, nextRelay, nextRemark, updateToken, appID); err != nil {
 		if isDuplicateKey(err) {
 			return nil, ErrTgBotSecretTaken
 		}
@@ -194,13 +208,129 @@ func (s *TgBotService) GetDetailView(ctx context.Context, id uint64) (*model.TgB
 	if err != nil {
 		return nil, err
 	}
-	webhookURL := ""
-	if s.cfg != nil {
-		if u, err := s.cfg.TelegramWebhookURL(bot.ID); err == nil {
-			webhookURL = u
-		}
-	}
+	webhookURL := s.webhookURLForBot(bot.ID)
 	return model.TgBotToDetail(bot, webhookURL), nil
+}
+
+func (s *TgBotService) getBotOwnedByApp(ctx context.Context, clientAppID string, id uint64) (*model.TgBot, error) {
+	bot, err := s.GetDetail(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	clientAppID = strings.TrimSpace(clientAppID)
+	if clientAppID == "" || strings.TrimSpace(bot.AppID) != clientAppID {
+		return nil, ErrTgBotNotFound
+	}
+	return bot, nil
+}
+
+func (s *TgBotService) botToOpenDetail(bot *model.TgBot) *model.TgBotOpenDetail {
+	if bot == nil {
+		return nil
+	}
+	return model.TgBotToOpenDetail(bot, s.webhookURLForBot(bot.ID))
+}
+
+// GetOpenDetailView 对外 Bot 详情（含解密后的 bot_token）。
+func (s *TgBotService) GetOpenDetailView(ctx context.Context, clientAppID string, id uint64) (*model.TgBotOpenDetail, error) {
+	bot, err := s.getBotOwnedByApp(ctx, clientAppID, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.botToOpenDetail(bot), nil
+}
+
+// OpenBotListResult 对外 Bot 列表。
+type OpenBotListResult struct {
+	List     []model.TgBot
+	Total    int64
+	Page     int
+	PageSize int
+}
+
+func (s *TgBotService) ListOpen(ctx context.Context, clientAppID string, filter repository.TgBotListFilter, page, pageSize int) (*OpenBotListResult, error) {
+	clientAppID = strings.TrimSpace(clientAppID)
+	if clientAppID == "" {
+		return nil, fmt.Errorf("%w: app_id is required", ErrTgBotParam)
+	}
+	filter.AppID = clientAppID
+	result, err := s.List(ctx, filter, page, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	return &OpenBotListResult{
+		List:     result.List,
+		Total:    result.Total,
+		Page:     result.Page,
+		PageSize: result.PageSize,
+	}, nil
+}
+
+func (s *TgBotService) CreateOpen(ctx context.Context, clientAppID, secretToken, botToken, name, relayURL, remark string) (*model.TgBotOpenDetail, error) {
+	clientAppID = strings.TrimSpace(clientAppID)
+	if clientAppID == "" {
+		return nil, fmt.Errorf("%w: app_id is required", ErrTgBotParam)
+	}
+	bot, err := s.Create(ctx, secretToken, botToken, name, relayURL, remark, clientAppID)
+	if err != nil {
+		return nil, err
+	}
+	return s.botToOpenDetail(bot), nil
+}
+
+func (s *TgBotService) UpdateOpen(ctx context.Context, clientAppID string, id uint64, secretToken, name, botToken, relayURL, remark *string) (*model.TgBotOpenDetail, error) {
+	if _, err := s.getBotOwnedByApp(ctx, clientAppID, id); err != nil {
+		return nil, err
+	}
+	bot, err := s.Update(ctx, id, secretToken, name, botToken, relayURL, remark, nil)
+	if err != nil {
+		return nil, err
+	}
+	return s.botToOpenDetail(bot), nil
+}
+
+func (s *TgBotService) SetStatusOpen(ctx context.Context, clientAppID string, id uint64, status int8) (*model.TgBotOpenDetail, error) {
+	if _, err := s.getBotOwnedByApp(ctx, clientAppID, id); err != nil {
+		return nil, err
+	}
+	bot, err := s.SetStatus(ctx, id, status)
+	if err != nil {
+		return nil, err
+	}
+	return s.botToOpenDetail(bot), nil
+}
+
+func (s *TgBotService) SetWebhookOpen(ctx context.Context, clientAppID string, id uint64) (*model.TgBotOpenDetail, error) {
+	if _, err := s.getBotOwnedByApp(ctx, clientAppID, id); err != nil {
+		return nil, err
+	}
+	bot, err := s.SetWebhook(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.botToOpenDetail(bot), nil
+}
+
+func (s *TgBotService) DeleteWebhookOpen(ctx context.Context, clientAppID string, id uint64) (*model.TgBotOpenDetail, error) {
+	if _, err := s.getBotOwnedByApp(ctx, clientAppID, id); err != nil {
+		return nil, err
+	}
+	bot, err := s.DeleteWebhook(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.botToOpenDetail(bot), nil
+}
+
+func (s *TgBotService) webhookURLForBot(id uint64) string {
+	if s.cfg == nil {
+		return ""
+	}
+	u, err := s.cfg.TelegramWebhookURL(id)
+	if err != nil {
+		return ""
+	}
+	return u
 }
 
 func (s *TgBotService) SetStatus(ctx context.Context, id uint64, status int8) (*model.TgBot, error) {
@@ -313,6 +443,24 @@ func redactBotToken(err error, botToken string) string {
 		return msg
 	}
 	return strings.ReplaceAll(msg, botToken, "***")
+}
+
+func (s *TgBotService) validateBotAppID(ctx context.Context, appID string) error {
+	appID = strings.TrimSpace(appID)
+	if appID == "" {
+		return nil
+	}
+	app, err := s.appRepo.GetByAppID(ctx, appID)
+	if err != nil {
+		return err
+	}
+	if app == nil {
+		return ErrTgBotAppNotFound
+	}
+	if !app.IsEnabled() {
+		return ErrTgBotAppDisabled
+	}
+	return nil
 }
 
 func validateTgBotFields(secretToken, botToken, name, relayURL, remark string, requireToken bool) error {

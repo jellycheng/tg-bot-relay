@@ -23,6 +23,7 @@ type TgBot struct {
 	Remark        string `json:"remark" db:"remark"`
 	Status        int8   `json:"status" db:"status"`
 	WebhookStatus int8   `json:"webhook_status" db:"webhook_status"`
+	AppID         string `json:"app_id,omitempty" db:"app_id"`
 }
 
 func (b *TgBot) IsEnabled() bool {
@@ -39,6 +40,7 @@ type TgBotListRow struct {
 	Remark        string `json:"remark"`
 	Status        int8   `json:"status"`
 	WebhookStatus int8   `json:"webhook_status"`
+	AppID         string `json:"app_id,omitempty"`
 }
 
 func TgBotToListRow(bot *TgBot) TgBotListRow {
@@ -54,6 +56,7 @@ func TgBotToListRow(bot *TgBot) TgBotListRow {
 		Remark:        bot.Remark,
 		Status:        bot.Status,
 		WebhookStatus: bot.WebhookStatus,
+		AppID:         bot.AppID,
 	}
 }
 
@@ -76,6 +79,77 @@ type TgBotDetail struct {
 	Status        int8   `json:"status"`
 	WebhookStatus int8   `json:"webhook_status"`
 	WebhookURL    string `json:"webhook_url"`
+	AppID         string `json:"app_id,omitempty"`
+}
+
+// TgBotOpenDetail 对外 Bot 详情（含解密后的 bot_token）。
+type TgBotOpenDetail struct {
+	BaseModel
+	SecretToken   string `json:"secret_token"`
+	Name          string `json:"name"`
+	BotToken      string `json:"bot_token"`
+	RelayURL      string `json:"relay_url"`
+	Remark        string `json:"remark"`
+	Status        int8   `json:"status"`
+	WebhookStatus int8   `json:"webhook_status"`
+	WebhookURL    string `json:"webhook_url"`
+	AppID         string `json:"app_id,omitempty"`
+}
+
+// TgBotOpenListItem 对外 Bot 列表项（含 bot_token，不含 webhook_url）。
+type TgBotOpenListItem struct {
+	BaseModel
+	SecretToken   string `json:"secret_token"`
+	Name          string `json:"name"`
+	BotToken      string `json:"bot_token"`
+	RelayURL      string `json:"relay_url"`
+	Remark        string `json:"remark"`
+	Status        int8   `json:"status"`
+	WebhookStatus int8   `json:"webhook_status"`
+	AppID         string `json:"app_id,omitempty"`
+}
+
+func TgBotToOpenListItem(bot *TgBot) TgBotOpenListItem {
+	if bot == nil {
+		return TgBotOpenListItem{}
+	}
+	return TgBotOpenListItem{
+		BaseModel:     bot.BaseModel,
+		SecretToken:   bot.SecretToken,
+		Name:          bot.Name,
+		BotToken:      bot.BotToken,
+		RelayURL:      bot.RelayURL,
+		Remark:        bot.Remark,
+		Status:        bot.Status,
+		WebhookStatus: bot.WebhookStatus,
+		AppID:         bot.AppID,
+	}
+}
+
+func TgBotsToOpenListItems(bots []TgBot) []TgBotOpenListItem {
+	rows := make([]TgBotOpenListItem, len(bots))
+	for i := range bots {
+		rows[i] = TgBotToOpenListItem(&bots[i])
+	}
+	return rows
+}
+
+func TgBotToOpenDetail(bot *TgBot, webhookURL string) *TgBotOpenDetail {
+	if bot == nil {
+		return nil
+	}
+	return &TgBotOpenDetail{
+		BaseModel:     bot.BaseModel,
+		SecretToken:   bot.SecretToken,
+		Name:          bot.Name,
+		BotToken:      bot.BotToken,
+		RelayURL:      bot.RelayURL,
+		Remark:        bot.Remark,
+		Status:        bot.Status,
+		WebhookStatus: bot.WebhookStatus,
+		WebhookURL:    webhookURL,
+		AppID:         bot.AppID,
+	}
 }
 
 func TgBotToDetail(bot *TgBot, webhookURL string) *TgBotDetail {
@@ -92,5 +166,6 @@ func TgBotToDetail(bot *TgBot, webhookURL string) *TgBotDetail {
 		Status:        bot.Status,
 		WebhookStatus: bot.WebhookStatus,
 		WebhookURL:    webhookURL,
+		AppID:         bot.AppID,
 	}
 }

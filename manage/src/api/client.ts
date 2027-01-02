@@ -5,6 +5,13 @@ import { toUserMessage } from '../utils/apiMessage'
 const API_PREFIX =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ?? ''
 
+export function isRequestAborted(error: unknown): boolean {
+  return (
+    (error instanceof DOMException || error instanceof Error) &&
+    error.name === 'AbortError'
+  )
+}
+
 export class ApiError extends Error {
   code: number
   httpStatus: number

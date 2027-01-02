@@ -1,4 +1,4 @@
-import { Form, Input, Modal, Spin } from 'antd'
+import { Form, Input, Modal, Select, Spin } from 'antd'
 import { useEffect } from 'react'
 import type { TgBot } from '../../types/models'
 
@@ -8,6 +8,12 @@ export interface BotFormValues {
   name?: string
   relay_url?: string
   remark?: string
+  app_id?: string
+}
+
+export interface AppSelectOption {
+  value: string
+  label: string
 }
 
 interface BotFormModalProps {
@@ -15,6 +21,7 @@ interface BotFormModalProps {
   editing: TgBot | null
   loading?: boolean
   confirmLoading: boolean
+  appOptions: AppSelectOption[]
   onCancel: () => void
   onSubmit: (values: BotFormValues) => Promise<void>
 }
@@ -24,6 +31,7 @@ export function BotFormModal({
   editing,
   loading,
   confirmLoading,
+  appOptions,
   onCancel,
   onSubmit,
 }: BotFormModalProps) {
@@ -42,6 +50,7 @@ export function BotFormModal({
         name: editing.name || undefined,
         relay_url: editing.relay_url || undefined,
         remark: editing.remark || undefined,
+        app_id: editing.app_id || undefined,
       })
     } else if (!loading) {
       form.resetFields()
@@ -107,6 +116,19 @@ export function BotFormModal({
         </Form.Item>
         <Form.Item name="remark" label="备注">
           <Input.TextArea rows={2} placeholder="可选" />
+        </Form.Item>
+        <Form.Item
+          name="app_id"
+          label="接入应用"
+          extra="可选；须为已启用的接入应用，清空表示不关联"
+        >
+          <Select
+            allowClear
+            placeholder="不关联"
+            options={appOptions}
+            showSearch
+            optionFilterProp="label"
+          />
         </Form.Item>
       </Form>
       </Spin>

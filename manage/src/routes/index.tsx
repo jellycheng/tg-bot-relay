@@ -21,6 +21,14 @@ const AccountPage = lazy(() =>
     default: m.AccountPage,
   })),
 )
+const MessagesPage = lazy(() =>
+  import('../pages/Messages/MessagesPage').then((m) => ({
+    default: m.MessagesPage,
+  })),
+)
+const AppsPage = lazy(() =>
+  import('../pages/Apps/AppsPage').then((m) => ({ default: m.AppsPage })),
+)
 
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={<AppLoading />}>{children}</Suspense>
@@ -53,6 +61,22 @@ export function AppRoutes() {
             element={
               <Lazy>
                 <AdminsPage />
+              </Lazy>
+            }
+          />
+          <Route
+            path="messages"
+            element={
+              <Lazy>
+                <MessagesPage />
+              </Lazy>
+            }
+          />
+          <Route
+            path="apps"
+            element={
+              <Lazy>
+                <AppsPage />
               </Lazy>
             }
           />

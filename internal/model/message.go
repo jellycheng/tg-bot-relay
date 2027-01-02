@@ -15,5 +15,6 @@ type Message struct {
 	Body           string `json:"body" db:"body"`
 	RelayURL       string `json:"relay_url" db:"relay_url"`
 	RelayStatus    int8   `json:"relay_status" db:"relay_status"`
-	RelayFailCount int    `json:"relay_fail_count" db:"relay_fail_count"`
+	RelayFailCount int `json:"relay_fail_count" db:"relay_fail_count"`
+	RelayCount     int `json:"relay_count" db:"relay_count"`
 }

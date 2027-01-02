@@ -299,6 +299,21 @@ func (s *AdminAccountService) AuthByToken(ctx context.Context, token string) (*m
 	return account, nil
 }
 
+// GetDetail 按 id 查询管理员（不含 password）。
+func (s *AdminAccountService) GetDetail(ctx context.Context, id uint64) (*model.AdminAccount, error) {
+	if id == 0 {
+		return nil, fmt.Errorf("%w: id is required", ErrAdminAccountParam)
+	}
+	account, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if account == nil {
+		return nil, ErrAdminAccountNotFound
+	}
+	return account, nil
+}
+
 // List 分页返回管理端账号，支持按姓名、用户名、状态、是否超级管理员和时间筛选。
 func (s *AdminAccountService) List(ctx context.Context, filter repository.AdminAccountListFilter, page, pageSize int) (*AdminAccountListResult, error) {
 	if page <= 0 {

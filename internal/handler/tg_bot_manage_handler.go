@@ -27,6 +27,7 @@ type tgBotCreateRequest struct {
 	BotToken    string `json:"bot_token"`
 	RelayURL    string `json:"relay_url"`
 	Remark      string `json:"remark"`
+	AppID       string `json:"app_id"`
 }
 
 type tgBotUpdateRequest struct {
@@ -36,6 +37,7 @@ type tgBotUpdateRequest struct {
 	BotToken    *string `json:"bot_token"`
 	RelayURL    *string `json:"relay_url"`
 	Remark      *string `json:"remark"`
+	AppID       *string `json:"app_id"`
 }
 
 type tgBotListRequest struct {
@@ -45,6 +47,7 @@ type tgBotListRequest struct {
 	Name        string `json:"name"`
 	SecretToken string `json:"secret_token"`
 	Status      *int8  `json:"status"`
+	AppID       string `json:"app_id"`
 }
 
 type tgBotStatusRequest struct {
@@ -63,7 +66,7 @@ func (h *TgBotManageHandler) Create(c *gin.Context) {
 		response.BadRequest(c, "invalid request")
 		return
 	}
-	bot, err := h.service.Create(c.Request.Context(), req.SecretToken, req.BotToken, req.Name, req.RelayURL, req.Remark)
+	bot, err := h.service.Create(c.Request.Context(), req.SecretToken, req.BotToken, req.Name, req.RelayURL, req.Remark, req.AppID)
 	if err != nil {
 		writeTgBotError(c, err, "create bot failed")
 		return
@@ -93,7 +96,7 @@ func (h *TgBotManageHandler) Update(c *gin.Context) {
 		response.BadRequest(c, "invalid request")
 		return
 	}
-	bot, err := h.service.Update(c.Request.Context(), req.ID, req.SecretToken, req.Name, req.BotToken, req.RelayURL, req.Remark)
+	bot, err := h.service.Update(c.Request.Context(), req.ID, req.SecretToken, req.Name, req.BotToken, req.RelayURL, req.Remark, req.AppID)
 	if err != nil {
 		writeTgBotError(c, err, "update bot failed")
 		return
@@ -112,6 +115,7 @@ func (h *TgBotManageHandler) List(c *gin.Context) {
 		ID:          req.ID,
 		Name:        req.Name,
 		SecretToken: req.SecretToken,
+		AppID:       req.AppID,
 	}
 	if req.Status != nil {
 		if *req.Status != model.TgBotStatusDisabled && *req.Status != model.TgBotStatusEnabled {
@@ -194,6 +198,10 @@ func writeTgBotError(c *gin.Context, err error, fallback string) {
 		response.BadRequest(c, "delete webhook failed")
 	case errors.Is(err, service.ErrTgBotNotFound):
 		response.NotFound(c, "bot not found")
+	case errors.Is(err, service.ErrTgBotAppNotFound):
+		response.BadRequest(c, "app not found")
+	case errors.Is(err, service.ErrTgBotAppDisabled):
+		response.BadRequest(c, "app is disabled")
 	default:
 		response.Internal(c, fallback)
 	}

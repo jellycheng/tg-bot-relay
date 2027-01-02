@@ -37,6 +37,9 @@ admin:
 openapi:
   enabled: true
 
+manage_ui:
+  enabled: true
+
 # 加解密密钥。服务正式使用后不要修改此值，否则已加密数据无法解密。
 crypto:
   secret: "prodI6tpLR899TwJeKUagkHcKazs0WgVFfI8NHyTEYE"

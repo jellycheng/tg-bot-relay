@@ -69,9 +69,14 @@ func (r *TgBotRepository) Create(ctx context.Context, bot *model.TgBot) error {
 		webhookStatus = model.TgBotWebhookStatusPending
 	}
 
+	appID := any(nil)
+	if bound := strings.TrimSpace(bot.AppID); bound != "" {
+		appID = bound
+	}
+
 	result, err := sess.InsertInto(tgBotTable).
-		Columns("secret_token", "name", "bot_token", "relay_url", "remark", "status", "webhook_status").
-		Values(secretToken, strings.TrimSpace(bot.Name), encrypted, strings.TrimSpace(bot.RelayURL), strings.TrimSpace(bot.Remark), status, webhookStatus).
+		Columns("secret_token", "name", "bot_token", "relay_url", "remark", "status", "webhook_status", "app_id").
+		Values(secretToken, strings.TrimSpace(bot.Name), encrypted, strings.TrimSpace(bot.RelayURL), strings.TrimSpace(bot.Remark), status, webhookStatus, appID).
 		ExecContext(ctx)
 	if err != nil {
 		return err
@@ -106,10 +111,12 @@ func (r *TgBotRepository) GetBySecretToken(ctx context.Context, secretToken stri
 
 // TgBotListFilter TG Bot 列表筛选。空值表示不筛选。
 type TgBotListFilter struct {
-	ID          uint64
-	Name        string
-	SecretToken string
-	Status      *int8
+	ID            uint64
+	Name          string
+	SecretToken   string
+	Status        *int8
+	WebhookStatus *int8
+	AppID         string
 }
 
 func (r *TgBotRepository) List(ctx context.Context, filter TgBotListFilter, offset, limit int) ([]model.TgBot, error) {
@@ -154,11 +161,17 @@ func applyTgBotFilter(stmt *dbr.SelectStmt, filter TgBotListFilter) *dbr.SelectS
 	if filter.Status != nil {
 		stmt = stmt.Where("status = ?", *filter.Status)
 	}
+	if filter.WebhookStatus != nil {
+		stmt = stmt.Where("webhook_status = ?", *filter.WebhookStatus)
+	}
+	if appID := strings.TrimSpace(filter.AppID); appID != "" {
+		stmt = stmt.Where("app_id = ?", appID)
+	}
 	return stmt
 }
 
 // Update 更新 Bot 配置。botToken 为空表示不改 Token；非空时传入明文，入库前加密。
-func (r *TgBotRepository) Update(ctx context.Context, id uint64, secretToken, name, botToken, relayURL, remark string, updateToken bool) error {
+func (r *TgBotRepository) Update(ctx context.Context, id uint64, secretToken, name, botToken, relayURL, remark string, updateToken bool, appID *string) error {
 	sess, err := r.session()
 	if err != nil {
 		return err
@@ -176,6 +189,13 @@ func (r *TgBotRepository) Update(ctx context.Context, id uint64, secretToken, na
 			return fmt.Errorf("encrypt bot token: %w", err)
 		}
 		stmt = stmt.Set("bot_token", encrypted)
+	}
+	if appID != nil {
+		var bound any = nil
+		if v := strings.TrimSpace(*appID); v != "" {
+			bound = v
+		}
+		stmt = stmt.Set("app_id", bound)
 	}
 	_, err = stmt.ExecContext(ctx)
 	return err

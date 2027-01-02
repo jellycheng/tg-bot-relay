@@ -26,6 +26,7 @@ type Config struct {
 	Log      logger.Config  `yaml:"log"`
 	Admin    AdminConfig    `yaml:"admin"`
 	OpenAPI  OpenAPIConfig  `yaml:"openapi"`
+	ManageUI ManageUIConfig `yaml:"manage_ui"`
 	Crypto   CryptoConfig   `yaml:"crypto"`
 	Telegram TelegramConfig `yaml:"telegram"`
 }
@@ -48,6 +49,12 @@ type CryptoConfig struct {
 // OpenAPIConfig 控制是否通过 HTTP 提供 openapi.yaml。环境变量可覆盖 YAML。
 // Enabled 使用指针，是为了区分 YAML 未配置和显式关闭。未配置时默认开启。
 type OpenAPIConfig struct {
+	Enabled *bool `yaml:"enabled"`
+}
+
+// ManageUIConfig 控制是否通过 HTTP 在 /manage 提供 manage/dist 前端。环境变量可覆盖 YAML。
+// Enabled 使用指针，未配置时默认开启。
+type ManageUIConfig struct {
 	Enabled *bool `yaml:"enabled"`
 }
 
@@ -179,6 +186,10 @@ func applyDefaults(cfg *Config) {
 		enabled := true
 		cfg.OpenAPI.Enabled = &enabled
 	}
+	if cfg.ManageUI.Enabled == nil {
+		enabled := true
+		cfg.ManageUI.Enabled = &enabled
+	}
 }
 
 func applyEnvOverrides(cfg *Config) {
@@ -250,6 +261,11 @@ func applyEnvOverrides(cfg *Config) {
 			cfg.OpenAPI.Enabled = &enabled
 		}
 	}
+	if v := utils.Getenv("MANAGE_UI_ENABLED", ""); v != "" {
+		if enabled, err := strconv.ParseBool(v); err == nil {
+			cfg.ManageUI.Enabled = &enabled
+		}
+	}
 	if v := utils.Getenv("CRYPTO_SECRET", ""); v != "" {
 		cfg.Crypto.Secret = v
 	}
@@ -290,6 +306,14 @@ func (c *Config) OpenAPIEnabled() bool {
 		return true
 	}
 	return *c.OpenAPI.Enabled
+}
+
+// ManageUIEnabled 返回 /manage 静态前端是否开启。未配置时默认开启。
+func (c *Config) ManageUIEnabled() bool {
+	if c == nil || c.ManageUI.Enabled == nil {
+		return true
+	}
+	return *c.ManageUI.Enabled
 }
 
 func (c AppConfig) Addr() string {

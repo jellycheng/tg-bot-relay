@@ -21,6 +21,13 @@ export function listAdmins(params: AdminListParams = {}) {
   })
 }
 
+export function getAdminDetail(id: number) {
+  return request<AdminAccount>('/api/manage/v1/admins/detail', {
+    method: 'POST',
+    body: { id },
+  })
+}
+
 export interface AdminCreateBody {
   username: string
   password: string

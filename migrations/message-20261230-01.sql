@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS `message` (
   `relay_url` varchar(512) NOT NULL DEFAULT '' COMMENT '中转地址',
   `relay_status` tinyint NOT NULL DEFAULT '0' COMMENT '中转状态 0待中转 1中转成功 2中转失败',
   `relay_fail_count` int NOT NULL DEFAULT '0' COMMENT '中转失败次数',
+  `relay_count` int NOT NULL DEFAULT '0' COMMENT '累计中转次数',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录时间',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),

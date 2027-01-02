@@ -15,9 +15,11 @@ interface BotDetailDrawerProps {
   open: boolean
   onClose: () => void
   onEdit: (bot: TgBot) => void
-  actionLoading?: boolean
+  setWebhookLoading?: boolean
+  deleteWebhookLoading?: boolean
   onSetWebhook: (bot: TgBot) => void
   onDeleteWebhook: (bot: TgBot) => void
+  formatApp?: (appId?: string) => string
 }
 
 export function BotDetailDrawer({
@@ -27,9 +29,11 @@ export function BotDetailDrawer({
   open,
   onClose,
   onEdit,
-  actionLoading,
+  setWebhookLoading,
+  deleteWebhookLoading,
   onSetWebhook,
   onDeleteWebhook,
+  formatApp,
 }: BotDetailDrawerProps) {
   return (
     <Drawer
@@ -90,6 +94,9 @@ export function BotDetailDrawer({
                 '—'
               )}
             </Descriptions.Item>
+            <Descriptions.Item label="接入应用">
+              {formatApp ? formatApp(bot.app_id) : bot.app_id ? `#${bot.app_id}` : '—'}
+            </Descriptions.Item>
             <Descriptions.Item label="备注">{bot.remark || '—'}</Descriptions.Item>
             <Descriptions.Item label="创建时间">
               {formatDateTime(bot.created_at)}
@@ -112,12 +119,15 @@ export function BotDetailDrawer({
           <Space style={{ marginTop: 24 }} wrap>
             <Button
               type="primary"
-              loading={actionLoading}
+              loading={setWebhookLoading}
               onClick={() => onSetWebhook(bot)}
             >
               设置 Webhook
             </Button>
-            <Button loading={actionLoading} onClick={() => onDeleteWebhook(bot)}>
+            <Button
+              loading={deleteWebhookLoading}
+              onClick={() => onDeleteWebhook(bot)}
+            >
               取消 Webhook
             </Button>
           </Space>

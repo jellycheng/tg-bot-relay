@@ -24,6 +24,7 @@ COPY --from=builder /out/server /out/cron /app/
 COPY configs /app/configs
 COPY migrations /app/migrations
 COPY openapidocs /app/openapidocs
+COPY manage/dist /app/manage/dist
 
 RUN mkdir -p /app/logs && chown -R app:app /app
 

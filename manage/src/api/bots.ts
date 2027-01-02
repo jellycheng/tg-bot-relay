@@ -8,6 +8,7 @@ export interface BotListParams {
   name?: string
   secret_token?: string
   status?: number
+  app_id?: string
 }
 
 export interface BotCreateBody {
@@ -16,6 +17,7 @@ export interface BotCreateBody {
   name?: string
   relay_url?: string
   remark?: string
+  app_id?: string
 }
 
 export interface BotUpdateBody {
@@ -25,6 +27,8 @@ export interface BotUpdateBody {
   bot_token?: string
   relay_url?: string
   remark?: string
+  /** 传入时更新；空字符串表示取消关联 */
+  app_id?: string
 }
 
 export function listBots(params: BotListParams = {}) {

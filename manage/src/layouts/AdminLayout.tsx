@@ -2,6 +2,8 @@ import {
   DashboardOutlined,
   LockOutlined,
   LogoutOutlined,
+  ApiOutlined,
+  MessageOutlined,
   RobotOutlined,
   TeamOutlined,
   UserOutlined,
@@ -20,6 +22,8 @@ const { Header, Sider, Content } = Layout
 const menuItems: MenuProps['items'] = [
   { key: '/', icon: <DashboardOutlined />, label: '概览' },
   { key: '/bots', icon: <RobotOutlined />, label: 'Bot 管理' },
+  { key: '/messages', icon: <MessageOutlined />, label: '回调消息' },
+  { key: '/apps', icon: <ApiOutlined />, label: '接入应用' },
   { key: '/admins', icon: <TeamOutlined />, label: '管理员' },
 ]
 
@@ -33,6 +37,8 @@ export function AdminLayout() {
   const selectedKey = useMemo(() => {
     const path = location.pathname
     if (path.startsWith('/bots')) return '/bots'
+    if (path.startsWith('/messages')) return '/messages'
+    if (path.startsWith('/apps')) return '/apps'
     if (path.startsWith('/admins')) return '/admins'
     return '/'
   }, [location.pathname])

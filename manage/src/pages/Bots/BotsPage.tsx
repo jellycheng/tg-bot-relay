@@ -12,8 +12,9 @@ import {
   message,
 } from 'antd'
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError } from '../../api/client'
+import * as appsApi from '../../api/apps'
 import * as botsApi from '../../api/bots'
 import {
   BOT_STATUS,
@@ -22,17 +23,25 @@ import {
   WEBHOOK_STATUS_LABEL,
 } from '../../constants/status'
 import type { TgBot } from '../../types/models'
+import type { AppSimpleOption } from '../../api/apps'
 import { formatDateTime } from '../../utils/format'
 import { MaskableSecret } from '../../components/MaskableSecret'
 import { BotDetailDrawer } from './BotDetailDrawer'
-import { BotFormModal, type BotFormValues } from './BotFormModal'
+import {
+  BotFormModal,
+  type AppSelectOption,
+  type BotFormValues,
+} from './BotFormModal'
 
 interface SearchForm {
   id?: string
   name?: string
   secret_token?: string
   status?: number
+  app_id?: string
 }
+
+type BotPendingAction = 'status' | 'setWebhook' | 'deleteWebhook'
 
 export function BotsPage() {
   const [form] = Form.useForm<SearchForm>()
@@ -47,11 +56,65 @@ export function BotsPage() {
   const [editing, setEditing] = useState<TgBot | null>(null)
   const [editLoading, setEditLoading] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [actionId, setActionId] = useState<number | null>(null)
+  const [pendingAction, setPendingAction] = useState<{
+    id: number
+    kind: BotPendingAction
+  } | null>(null)
   const [detailBot, setDetailBot] = useState<TgBot | null>(null)
   const [detailId, setDetailId] = useState<number | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [apps, setApps] = useState<AppSimpleOption[]>([])
+
+  useEffect(() => {
+    void appsApi
+      .listAppsSimple()
+      .then((res) => setApps(res.list ?? []))
+      .catch(() => {
+        /* 下拉展示降级为 ID */
+      })
+  }, [])
+
+  const formatApp = useCallback(
+    (appId?: string) => {
+      const id = appId?.trim()
+      if (!id) return '—'
+      const app = apps.find((a) => a.app_id === id)
+      if (!app) return id
+      const name = app.app_name?.trim() || '未命名'
+      return `${name} · ${app.app_id}`
+    },
+    [apps],
+  )
+
+  const bindAppOptions: AppSelectOption[] = useMemo(() => {
+    const opts = apps
+      .filter((a) => a.status === BOT_STATUS.enabled)
+      .map((a) => ({
+        value: a.app_id,
+        label: `${a.app_name?.trim() || '未命名'} · ${a.app_id}`,
+      }))
+    const boundId = editing?.app_id
+    if (boundId) {
+      const cur = apps.find((a) => a.app_id === boundId)
+      if (cur && !opts.some((o) => o.value === cur.app_id)) {
+        opts.unshift({
+          value: cur.app_id,
+          label: `${cur.app_name?.trim() || '未命名'}（已停用）`,
+        })
+      }
+    }
+    return opts
+  }, [apps, editing?.app_id])
+
+  const filterAppOptions = useMemo(
+    () =>
+      apps.map((a) => ({
+        value: a.app_id,
+        label: `${a.app_name?.trim() || '未命名'} · ${a.app_id}`,
+      })),
+    [apps],
+  )
 
   const fetchDetail = useCallback(async (id: number) => {
     setDetailLoading(true)
@@ -80,6 +143,7 @@ export function BotsPage() {
         name: filters.name?.trim() || undefined,
         secret_token: filters.secret_token?.trim() || undefined,
         status: filters.status,
+        app_id: filters.app_id,
       })
       const list = res.list ?? []
       setData(list)
@@ -139,6 +203,7 @@ export function BotsPage() {
           name: values.name?.trim(),
           relay_url: values.relay_url?.trim(),
           remark: values.remark?.trim(),
+          app_id: values.app_id?.trim() ?? '',
         }
         if (values.bot_token?.trim()) {
           body.bot_token = values.bot_token.trim()
@@ -152,6 +217,7 @@ export function BotsPage() {
           name: values.name?.trim(),
           relay_url: values.relay_url?.trim(),
           remark: values.remark?.trim(),
+          app_id: values.app_id?.trim() || undefined,
         })
         message.success('已创建')
       }
@@ -166,10 +232,11 @@ export function BotsPage() {
 
   const runAction = async (
     id: number,
+    kind: BotPendingAction,
     fn: () => Promise<unknown>,
     successMsg: string,
   ) => {
-    setActionId(id)
+    setPendingAction({ id, kind })
     try {
       await fn()
       message.success(successMsg)
@@ -177,7 +244,7 @@ export function BotsPage() {
     } catch (e) {
       message.error(e instanceof ApiError ? e.message : '操作失败')
     } finally {
-      setActionId(null)
+      setPendingAction(null)
     }
   }
 
@@ -204,6 +271,12 @@ export function BotsPage() {
       dataIndex: 'name',
       width: 120,
       render: (v: string) => v || '—',
+    },
+    {
+      title: '接入应用',
+      dataIndex: 'app_id',
+      width: 160,
+      render: (id: string | undefined) => formatApp(id),
     },
     {
       title: 'Secret Token',
@@ -274,7 +347,8 @@ export function BotsPage() {
       fixed: 'right',
       width: 200,
       render: (_, record) => {
-        const busy = actionId === record.id
+        const busy =
+          pendingAction?.id === record.id && pendingAction.kind === 'status'
         const enabled = record.status === BOT_STATUS.enabled
         return (
           <Space size="small" wrap>
@@ -289,6 +363,7 @@ export function BotsPage() {
               onConfirm={() =>
                 runAction(
                   record.id,
+                  'status',
                   () =>
                     botsApi.setBotStatus(
                       record.id,
@@ -371,6 +446,16 @@ export function BotsPage() {
             ]}
           />
         </Form.Item>
+        <Form.Item name="app_id" label="接入应用">
+          <Select
+            allowClear
+            placeholder="全部"
+            style={{ width: 200 }}
+            options={filterAppOptions}
+            showSearch
+            optionFilterProp="label"
+          />
+        </Form.Item>
         <Form.Item>
           <Space>
             <Button type="primary" htmlType="submit">
@@ -403,6 +488,7 @@ export function BotsPage() {
         editing={editing}
         loading={editLoading}
         confirmLoading={saving}
+        appOptions={bindAppOptions}
         onCancel={closeFormModal}
         onSubmit={handleSave}
       />
@@ -418,13 +504,29 @@ export function BotsPage() {
           setDetailBot(null)
         }}
         onEdit={openEdit}
-        actionLoading={detailBot !== null && actionId === detailBot.id}
+        formatApp={formatApp}
+        setWebhookLoading={
+          detailBot !== null &&
+          pendingAction?.id === detailBot.id &&
+          pendingAction.kind === 'setWebhook'
+        }
+        deleteWebhookLoading={
+          detailBot !== null &&
+          pendingAction?.id === detailBot.id &&
+          pendingAction.kind === 'deleteWebhook'
+        }
         onSetWebhook={(b) =>
-          runAction(b.id, () => botsApi.setBotWebhook(b.id), 'Webhook 设置已提交')
+          runAction(
+            b.id,
+            'setWebhook',
+            () => botsApi.setBotWebhook(b.id),
+            'Webhook 设置已提交',
+          )
         }
         onDeleteWebhook={(b) =>
           runAction(
             b.id,
+            'deleteWebhook',
             () => botsApi.deleteBotWebhook(b.id),
             'Webhook 已取消',
           )

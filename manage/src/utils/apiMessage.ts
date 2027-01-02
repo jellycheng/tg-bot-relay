@@ -8,6 +8,7 @@ const MSG_ZH: Record<string, string> = {
   'unauthorized': '未登录或登录已失效',
   'secret_token already exists': 'Secret Token 已存在',
   'bot not found': 'Bot 不存在',
+  'message not found': '消息不存在',
   'set webhook failed': '设置 Webhook 失败',
   'delete webhook failed': '取消 Webhook 失败',
   'username and password are required': '请输入用户名和密码',

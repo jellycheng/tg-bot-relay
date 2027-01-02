@@ -5,19 +5,51 @@ import {
   Card,
   Descriptions,
   Flex,
+  Spin,
   Tag,
   Typography,
+  message,
   theme,
 } from 'antd'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChangeNameModal } from '../../components/ChangeNameModal'
+import * as authApi from '../../api/auth'
+import { ApiError, isRequestAborted } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { ADMIN_STATUS_LABEL } from '../../constants/status'
 
 export function AccountPage() {
-  const { admin } = useAuth()
+  const { admin, replaceAdmin } = useAuth()
   const { token } = theme.useToken()
   const [nameModalOpen, setNameModalOpen] = useState(false)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    ;(async () => {
+      setLoading(true)
+      try {
+        const account = await authApi.getMe(controller.signal)
+        replaceAdmin({
+          id: account.id,
+          username: account.username,
+          name: account.name,
+          status: account.status,
+          is_super_admin: account.is_super_admin,
+        })
+      } catch (e) {
+        if (isRequestAborted(e)) return
+        message.error(e instanceof ApiError ? e.message : '加载账号信息失败')
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    })()
+    return () => controller.abort()
+  }, [replaceAdmin])
+
+  if (loading) {
+    return <Spin />
+  }
 
   if (!admin) {
     return <Typography.Text type="secondary">未获取到账号信息</Typography.Text>

@@ -2,7 +2,28 @@ openapi: 3.2.1
 info:
   title: 对外端提供接口
   version: 1.0.0
-  description: Telegram Bot API 中继网关的对外接口。当前包括首页、/health、/healthz、Telegram 回调，以及接口文档。文档默认开启，可用 YAML 的 openapi.enabled 或环境变量 OPENAPI_ENABLED 关闭。
+  description: |
+    Telegram Bot API 中继网关的对外接口。包括 Telegram 回调、接入应用签名后的业务 API（/api/v1）等。
+
+    ## 接入签名（/api/v1）
+
+    请求头（均必填）：
+
+    - `X-App-Id`：管理端分配的 app_id
+    - `X-Timestamp`：Unix 秒级时间戳，与服务端偏差不超过 5 分钟
+    - `X-Sign`：签名，见 `pkg/utils/sign.go`
+
+    签名步骤（`payload` 为 HTTP 请求体**原始字节**，空 body 用空字节串）：
+
+    1. `bodySign = hex(HMAC-SHA256(payload, app_secret))`
+    2. `signStr = "{X-App-Id},{X-Timestamp},{bodySign},{app_secret}"`（逗号分隔字符串）
+    3. `X-Sign = hex(MD5(signStr))`
+
+    文档默认开启，可用 YAML 的 openapi.enabled 或环境变量 OPENAPI_ENABLED 关闭。
+
+    ## Bot 接口（/api/v1/bots*）
+
+    除新增外，仅能操作 `tg_bot.app_id` 与请求头 X-App-Id 一致的 Bot；不一致或不存在时返回 404。新增的 Bot 自动绑定当前 X-App-Id。
 servers:
   - url: http://127.0.0.1:8080
     description: local go run
@@ -51,6 +72,326 @@ paths:
           description: Secret Token 校验失败
         "404":
           description: Bot 不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/v1/bots/detail:
+    post:
+      summary: Bot 详情
+      operationId: openBotDetail
+      description: |
+        按 id 查询 Bot 配置（含解密后的 bot_token）。须通过接入应用签名，见文档顶部说明。
+        仅当 tg_bot.app_id 与请求头 X-App-Id 一致时返回；未绑定该应用或 id 不存在时均返回 404。
+      parameters:
+        - $ref: "#/components/parameters/XAppId"
+        - $ref: "#/components/parameters/XTimestamp"
+        - $ref: "#/components/parameters/XSign"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  description: tg_bot.id
+            example:
+              id: 1
+      responses:
+        "200":
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseTgBotOpenDetail"
+        "400":
+          description: 参数错误或时间戳格式无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 缺少签名头、时间戳过期或签名校验失败
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "403":
+          description: 接入应用不存在或已停用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: Bot 不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/v1/bots:
+    post:
+      summary: 新增 Bot
+      operationId: openBotCreate
+      description: 创建 Bot 并绑定为当前 X-App-Id；须签名，见文档顶部。
+      parameters:
+        - $ref: "#/components/parameters/XAppId"
+        - $ref: "#/components/parameters/XTimestamp"
+        - $ref: "#/components/parameters/XSign"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secret_token, bot_token]
+              properties:
+                secret_token:
+                  type: string
+                name:
+                  type: string
+                bot_token:
+                  type: string
+                relay_url:
+                  type: string
+                remark:
+                  type: string
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseTgBotOpenDetail"
+        "400":
+          description: 参数错误或 secret_token 已存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 签名校验失败
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "403":
+          description: 接入应用不存在或已停用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/v1/bots/list:
+    post:
+      summary: Bot 列表
+      operationId: openBotList
+      description: 仅返回当前 X-App-Id 下的 Bot；须签名。
+      parameters:
+        - $ref: "#/components/parameters/XAppId"
+        - $ref: "#/components/parameters/XTimestamp"
+        - $ref: "#/components/parameters/XSign"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                page:
+                  type: integer
+                  default: 1
+                page_size:
+                  type: integer
+                  default: 20
+                  maximum: 100
+                id:
+                  type: integer
+                  format: int64
+                name:
+                  type: string
+                secret_token:
+                  type: string
+                status:
+                  type: integer
+                  enum: [0, 1]
+      responses:
+        "200":
+          description: 列表，项含 bot_token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseTgBotOpenList"
+        "401":
+          description: 签名校验失败
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "403":
+          description: 接入应用不存在或已停用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/v1/bots/update:
+    post:
+      summary: 修改 Bot
+      operationId: openBotUpdate
+      parameters:
+        - $ref: "#/components/parameters/XAppId"
+        - $ref: "#/components/parameters/XTimestamp"
+        - $ref: "#/components/parameters/XSign"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                secret_token:
+                  type: string
+                name:
+                  type: string
+                bot_token:
+                  type: string
+                relay_url:
+                  type: string
+                remark:
+                  type: string
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseTgBotOpenDetail"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: Bot 不存在或不属于当前应用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/v1/bots/status:
+    post:
+      summary: 启用或停用 Bot
+      operationId: openBotStatus
+      parameters:
+        - $ref: "#/components/parameters/XAppId"
+        - $ref: "#/components/parameters/XTimestamp"
+        - $ref: "#/components/parameters/XSign"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, status]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                status:
+                  type: integer
+                  enum: [0, 1]
+      responses:
+        "200":
+          description: 状态已更新
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseTgBotOpenDetail"
+        "404":
+          description: Bot 不存在或不属于当前应用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/v1/bots/webhook:
+    post:
+      summary: 设置 Bot Webhook
+      operationId: openBotWebhook
+      description: 同步调用 Telegram setWebhook；行为同管理端。
+      parameters:
+        - $ref: "#/components/parameters/XAppId"
+        - $ref: "#/components/parameters/XTimestamp"
+        - $ref: "#/components/parameters/XSign"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+      responses:
+        "200":
+          description: 设置成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseTgBotOpenDetail"
+        "400":
+          description: Telegram 设置失败
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: Bot 不存在或不属于当前应用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/v1/bots/webhook/delete:
+    post:
+      summary: 取消 Bot Webhook
+      operationId: openBotWebhookDelete
+      parameters:
+        - $ref: "#/components/parameters/XAppId"
+        - $ref: "#/components/parameters/XTimestamp"
+        - $ref: "#/components/parameters/XSign"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+      responses:
+        "200":
+          description: 已取消
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseTgBotOpenDetail"
+        "400":
+          description: Telegram 取消失败
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: Bot 不存在或不属于当前应用
           content:
             application/json:
               schema:
@@ -126,6 +467,29 @@ paths:
         "404":
           description: 文档路由已关闭，或文件不存在
 components:
+  parameters:
+    XAppId:
+      name: X-App-Id
+      in: header
+      required: true
+      schema:
+        type: string
+      description: 接入应用 app_id
+    XTimestamp:
+      name: X-Timestamp
+      in: header
+      required: true
+      schema:
+        type: integer
+        format: int64
+      description: Unix 秒级时间戳
+    XSign:
+      name: X-Sign
+      in: header
+      required: true
+      schema:
+        type: string
+      description: 请求签名，算法见 info.description
   schemas:
     Response:
       type: object
@@ -139,3 +503,100 @@ components:
           example: ok
         data:
           type: object
+    TgBotOpenDetail:
+      type: object
+      description: Bot 配置（含 bot_token 明文）
+      properties:
+        id:
+          type: integer
+          format: int64
+        secret_token:
+          type: string
+        name:
+          type: string
+        bot_token:
+          type: string
+          description: 解密后的 Telegram Bot Token
+        relay_url:
+          type: string
+        remark:
+          type: string
+        status:
+          type: integer
+          description: 0 停用，1 启用
+          enum: [0, 1]
+        webhook_status:
+          type: integer
+          description: 0 待设置，1 设置成功，2 设置失败，3 取消设置
+          enum: [0, 1, 2, 3]
+        webhook_url:
+          type: string
+          description: 本服务对 Telegram 暴露的回调地址
+        app_id:
+          type: string
+          description: 关联接入应用 app.app_id，未关联时不返回或为空
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TgBotOpenListItem:
+      type: object
+      description: Bot 列表项（含 bot_token，不含 webhook_url）
+      properties:
+        id:
+          type: integer
+          format: int64
+        secret_token:
+          type: string
+        name:
+          type: string
+        bot_token:
+          type: string
+        relay_url:
+          type: string
+        remark:
+          type: string
+        status:
+          type: integer
+          enum: [0, 1]
+        webhook_status:
+          type: integer
+          enum: [0, 1, 2, 3]
+        app_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TgBotOpenListData:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/TgBotOpenListItem"
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        page_size:
+          type: integer
+    ResponseTgBotOpenDetail:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/TgBotOpenDetail"
+    ResponseTgBotOpenList:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/TgBotOpenListData"

@@ -64,13 +64,6 @@ func (h *AdminAccountManageHandler) Login(c *gin.Context) {
 	response.OK(c, gin.H{
 		"token":      result.Token,
 		"expires_at": result.ExpiresAt,
-		"admin": gin.H{
-			"id":             result.Account.ID,
-			"username":       result.Account.Username,
-			"name":           result.Account.Name,
-			"status":         result.Account.Status,
-			"is_super_admin": result.Account.IsSuperAdmin,
-		},
 	})
 }
 
@@ -87,6 +80,16 @@ func (h *AdminAccountManageHandler) Logout(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{})
+}
+
+// Me POST /api/manage/v1/admins/me
+func (h *AdminAccountManageHandler) Me(c *gin.Context) {
+	account, ok := adminAccountFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "unauthorized")
+		return
+	}
+	response.OK(c, account)
 }
 
 const adminListFilterUnlimited int8 = -1
@@ -127,6 +130,25 @@ func (h *AdminAccountManageHandler) List(c *gin.Context) {
 		"page":      result.Page,
 		"page_size": result.PageSize,
 	})
+}
+
+type adminDetailRequest struct {
+	ID uint64 `json:"id"`
+}
+
+// Detail POST /api/manage/v1/admins/detail
+func (h *AdminAccountManageHandler) Detail(c *gin.Context) {
+	var req adminDetailRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+	account, err := h.service.GetDetail(c.Request.Context(), req.ID)
+	if err != nil {
+		writeAdminAccountError(c, err, "get admin detail failed")
+		return
+	}
+	response.OK(c, account)
 }
 
 type adminCreateRequest struct {

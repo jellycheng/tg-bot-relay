@@ -13,7 +13,9 @@ paths:
     post:
       summary: 管理端登录
       operationId: manageLogin
-      description: 登录成功后返回明文 token。token 由 snowflake UUID 生成，数据库中加密存储。
+      description: |
+        登录成功后返回明文 token 与 expires_at。管理员资料请调用 POST /api/manage/v1/admins/me。
+        token 由 snowflake UUID 生成，数据库中加密存储。
       requestBody:
         required: true
         content:
@@ -32,7 +34,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseLogin"
         "400":
           description: 参数错误
           content:
@@ -46,7 +48,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Response"
         "403":
-          description: 账号锁定或已禁用
+          description: 账号锁定或已禁用；或未开启管理端静态前端（manage_ui.enabled / MANAGE_UI_ENABLED）时 msg 为「请先开启管理端前端功能」
           content:
             application/json:
               schema:
@@ -64,7 +66,67 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/ResponseEmptyData"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
                 $ref: "#/components/schemas/Response"
+  /api/manage/v1/admins/me:
+    post:
+      summary: 当前管理员信息
+      operationId: manageAdminMe
+      security:
+        - bearerAuth: []
+      description: |
+        通过请求头中的登录 token 返回当前管理员信息（不含 password）。
+        支持 Authorization Bearer 或请求头 token，与其它需登录接口一致。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseAdminAccount"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "403":
+          description: 未开启管理端静态前端
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/dashboard/stats:
+    post:
+      summary: 概览页统计
+      operationId: manageDashboardStats
+      security:
+        - bearerAuth: []
+      description: 返回 Bot 总数、已启用 Bot、Webhook 设置成功数、管理员账号总数。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: 概览统计
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseDashboardStats"
         "401":
           description: 未登录或 token 无效
           content:
@@ -125,7 +187,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseAdminList"
         "400":
           description: 参数错误
           content:
@@ -134,6 +196,50 @@ paths:
                 $ref: "#/components/schemas/Response"
         "401":
           description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/admins/detail:
+    post:
+      summary: 管理员详情
+      operationId: manageAdminDetail
+      security:
+        - bearerAuth: []
+      description: 按 id 查询单条管理员账号，不含 password。需已登录。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  description: 管理员 id
+      responses:
+        "200":
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseAdminAccount"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: 管理员不存在
           content:
             application/json:
               schema:
@@ -168,7 +274,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseAdminAccount"
         "400":
           description: 参数错误或用户名已存在
           content:
@@ -214,7 +320,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseAdminAccount"
         "400":
           description: 参数错误或不允许的操作
           content:
@@ -264,7 +370,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseAdminAccount"
         "400":
           description: 参数错误
           content:
@@ -302,7 +408,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseEmptyData"
         "400":
           description: 参数错误或原密码不正确
           content:
@@ -341,7 +447,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseAdminAccount"
         "400":
           description: 参数错误或不允许的操作
           content:
@@ -395,15 +501,18 @@ paths:
                 remark:
                   type: string
                   description: 备注，可选
+                app_id:
+                  type: string
+                  description: 关联接入应用 app.app_id（X-App-Id），可选；须为已启用应用
       responses:
         "200":
           description: 新增成功，不返回 bot_token
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseTgBotPublic"
         "400":
-          description: 参数错误或 secret_token 已存在
+          description: 参数错误、secret_token 已存在或接入应用无效
           content:
             application/json:
               schema:
@@ -438,7 +547,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseTgBotDetail"
         "400":
           description: 参数错误
           content:
@@ -486,15 +595,18 @@ paths:
                 remark:
                   type: string
                   description: 备注，传入才更新
+                app_id:
+                  type: string
+                  description: 传入时更新关联接入应用 app.app_id；空字符串表示取消关联
       responses:
         "200":
           description: 修改成功，不返回 bot_token
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseTgBotPublic"
         "400":
-          description: 参数错误或 secret_token 已存在
+          description: 参数错误、secret_token 已存在或接入应用无效
           content:
             application/json:
               schema:
@@ -541,13 +653,16 @@ paths:
                 status:
                   type: integer
                   enum: [0, 1]
+                app_id:
+                  type: string
+                  description: 按关联接入应用 app.app_id 精确筛选
       responses:
         "200":
           description: Bot 列表，list 项含解密后的 bot_token
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseTgBotList"
         "400":
           description: 参数错误
           content:
@@ -584,7 +699,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseTgBotPublic"
         "400":
           description: 参数错误或 Telegram setWebhook 失败（webhook_status 已更新为 2）
           content:
@@ -627,7 +742,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseTgBotPublic"
         "400":
           description: 参数错误或 Telegram deleteWebhook 失败
           content:
@@ -672,7 +787,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Response"
+                $ref: "#/components/schemas/ResponseTgBotPublic"
         "400":
           description: 参数错误
           content:
@@ -691,6 +806,362 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Response"
+  /api/manage/v1/messages/detail:
+    post:
+      summary: TG 回调消息详情
+      operationId: manageMessageDetail
+      security:
+        - bearerAuth: []
+      description: 按 id 查询单条 message 记录（含 body）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  description: message.id
+      responses:
+        "200":
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseMessage"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: 消息不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/messages/list:
+    post:
+      summary: TG 回调消息列表
+      operationId: manageMessageList
+      security:
+        - bearerAuth: []
+      description: |
+        分页查询 message 表记录。支持按 bot_id、relay_status（中转状态）、created_at、updated_at 范围筛选。
+        start_time / end_time 作用于 created_at；updated_start_time / updated_end_time 作用于 updated_at。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                page:
+                  type: integer
+                  default: 1
+                page_size:
+                  type: integer
+                  default: 20
+                  maximum: 100
+                bot_id:
+                  type: integer
+                  format: int64
+                  description: 关联 tg_bot.id，不传或 0 表示不限
+                relay_status:
+                  type: integer
+                  description: 中转状态。不传或 -1 表示不限，0 待中转，1 中转成功，2 中转失败
+                  default: -1
+                  enum: [-1, 0, 1, 2]
+                start_time:
+                  type: string
+                  description: created_at 起点，支持日期、日期时间、RFC3339 或 Unix 秒
+                end_time:
+                  type: string
+                  description: created_at 终点，支持日期、日期时间、RFC3339 或 Unix 秒
+                updated_start_time:
+                  type: string
+                  description: updated_at 起点
+                updated_end_time:
+                  type: string
+                  description: updated_at 终点
+      responses:
+        "200":
+          description: 消息列表，按 id 降序
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseMessageList"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/apps:
+    post:
+      summary: 新增外部接入应用
+      operationId: manageAppCreate
+      security:
+        - bearerAuth: []
+      description: 系统自动分配 app_id（请求头 X-App-Id）与 app_secret；仅 app_name 可选。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                app_name:
+                  type: string
+                  description: 应用名称，可选
+      responses:
+        "200":
+          description: 创建成功，返回含解密后的 app_secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseAppDetail"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/apps/update:
+    post:
+      summary: 修改应用名称
+      operationId: manageAppUpdate
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                app_name:
+                  type: string
+                  description: 新名称，可为空字符串
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseAppDetail"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: 应用不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/apps/detail:
+    post:
+      summary: 外部接入应用详情
+      operationId: manageAppDetail
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+      responses:
+        "200":
+          description: 查询成功，含解密后的 app_secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseAppDetail"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: 应用不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/apps/simple-list:
+    post:
+      summary: 接入应用简易列表（下拉）
+      operationId: manageAppSimpleList
+      security:
+        - bearerAuth: []
+      description: |
+        供后台下拉等场景使用，不返回 app_secret 与接入方字符串标识。
+        响应中的 app_id 为接入方标识 app.app_id（与 tg_bot.app_id 一致），最多 500 条，按 id 倒序。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: 简易列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseAppSimpleList"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/apps/list:
+    post:
+      summary: 外部接入应用列表
+      operationId: manageAppList
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                page:
+                  type: integer
+                  default: 1
+                page_size:
+                  type: integer
+                  default: 20
+                  maximum: 100
+                id:
+                  type: integer
+                  format: int64
+                app_name:
+                  type: string
+                  description: 名称模糊搜索
+                app_id:
+                  type: string
+                  description: X-App-Id，精确匹配
+                status:
+                  type: integer
+                  enum: [0, 1]
+      responses:
+        "200":
+          description: 列表，app_secret 为脱敏展示（前 4 + **** + 后 4）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseAppList"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+  /api/manage/v1/apps/status:
+    post:
+      summary: 启用或停用外部接入应用
+      operationId: manageAppStatus
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, status]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                status:
+                  type: integer
+                  description: 0 停用，1 启用
+                  enum: [0, 1]
+      responses:
+        "200":
+          description: 状态已更新
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseAppDetail"
+        "400":
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "401":
+          description: 未登录或 token 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+        "404":
+          description: 应用不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
 components:
   securitySchemes:
     bearerAuth:
@@ -704,8 +1175,356 @@ components:
         code:
           type: integer
           example: 0
+          description: 业务码，0 表示成功
         msg:
           type: string
           example: ok
         data:
-          type: object
+          description: 成功时载荷；错误响应通常无此字段或为空
+    AdminProfile:
+      type: object
+      description: 登录态中的管理员摘要（不含 password）
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        name:
+          type: string
+        status:
+          type: integer
+          description: 0 禁用，1 正常
+          enum: [0, 1]
+        is_super_admin:
+          type: integer
+          description: 0 否，1 是
+          enum: [0, 1]
+    AdminAccount:
+      type: object
+      description: 管理员账号（不含 password）
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        name:
+          type: string
+        status:
+          type: integer
+          enum: [0, 1]
+        is_super_admin:
+          type: integer
+          enum: [0, 1]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LoginData:
+      type: object
+      properties:
+        token:
+          type: string
+          description: 明文 token，放在 Authorization Bearer 或请求头 token
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 过期时间；当前实现可为 null
+    EmptyData:
+      type: object
+      additionalProperties: false
+      description: 空对象 {}
+    AdminListData:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminAccount"
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        page_size:
+          type: integer
+    DashboardStatsData:
+      type: object
+      properties:
+        bot_total:
+          type: integer
+          format: int64
+        bot_enabled:
+          type: integer
+          format: int64
+        webhook_success:
+          type: integer
+          format: int64
+          description: webhook_status 为 1（设置成功）的 Bot 数量
+        admin_total:
+          type: integer
+          format: int64
+    TgBotPublic:
+      type: object
+      description: Bot 配置（不含 bot_token）
+      properties:
+        id:
+          type: integer
+          format: int64
+        secret_token:
+          type: string
+        name:
+          type: string
+        relay_url:
+          type: string
+        remark:
+          type: string
+        status:
+          type: integer
+          description: 0 停用，1 启用
+          enum: [0, 1]
+        webhook_status:
+          type: integer
+          description: 0 待设置，1 设置成功，2 设置失败，3 取消设置
+          enum: [0, 1, 2, 3]
+        app_id:
+          type: string
+          description: 关联接入应用 app.app_id，未关联时不返回或为空
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TgBotListItem:
+      allOf:
+        - $ref: "#/components/schemas/TgBotPublic"
+        - type: object
+          properties:
+            bot_token:
+              type: string
+              description: 解密后的 Bot Token
+    TgBotDetail:
+      allOf:
+        - $ref: "#/components/schemas/TgBotListItem"
+        - type: object
+          properties:
+            webhook_url:
+              type: string
+              description: 由 telegram.webhook_url 与 id 拼接的完整回调地址
+    TgBotListData:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/TgBotListItem"
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        page_size:
+          type: integer
+    Message:
+      type: object
+      description: 校验通过后的 Telegram 回调消息
+      properties:
+        id:
+          type: integer
+          format: int64
+        bot_id:
+          type: integer
+          format: int64
+        url:
+          type: string
+        method:
+          type: string
+        body:
+          type: string
+          description: 请求 body 原文
+        relay_url:
+          type: string
+        relay_status:
+          type: integer
+          description: 0 待中转，1 中转成功，2 中转失败
+          enum: [0, 1, 2]
+        relay_fail_count:
+          type: integer
+        relay_count:
+          type: integer
+          description: 累计中转次数
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    MessageListData:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        page_size:
+          type: integer
+    ResponseLogin:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/LoginData"
+    ResponseEmptyData:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/EmptyData"
+    ResponseDashboardStats:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/DashboardStatsData"
+    ResponseAdminList:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/AdminListData"
+    ResponseAdminAccount:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/AdminAccount"
+    ResponseTgBotPublic:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/TgBotPublic"
+    ResponseTgBotDetail:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/TgBotDetail"
+    ResponseTgBotList:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/TgBotListData"
+    ResponseMessageList:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/MessageListData"
+    ResponseMessage:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/Message"
+    App:
+      type: object
+      description: 外部接入应用；列表接口 app_secret 脱敏，详情/创建等为完整明文
+      properties:
+        id:
+          type: integer
+          format: int64
+        app_name:
+          type: string
+        app_id:
+          type: string
+          description: 请求头 X-App-Id
+        app_secret:
+          type: string
+          description: 签名校验密钥；列表为脱敏，详情/创建为完整明文
+        status:
+          type: integer
+          description: 0 停用，1 启用
+          enum: [0, 1]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AppSimpleItem:
+      type: object
+      description: 接入应用简易项（下拉）
+      properties:
+        app_id:
+          type: string
+          description: 接入方标识 app.app_id（X-App-Id），与 tg_bot.app_id 一致
+        app_name:
+          type: string
+        status:
+          type: integer
+          description: 0 停用，1 启用
+          enum: [0, 1]
+    AppSimpleListData:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppSimpleItem"
+    AppListData:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/App"
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        page_size:
+          type: integer
+    ResponseAppDetail:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/App"
+    ResponseAppList:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/AppListData"
+    ResponseAppSimpleList:
+      allOf:
+        - $ref: "#/components/schemas/Response"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/AppSimpleListData"

@@ -13,8 +13,25 @@ import {
   getStoredAdmin,
   getToken,
   setAuth,
+  setToken,
   updateStoredAdmin,
 } from './storage'
+
+function accountToProfile(account: {
+  id: number
+  username: string
+  name: string
+  status: number
+  is_super_admin: number
+}): AdminProfile {
+  return {
+    id: account.id,
+    username: account.username,
+    name: account.name,
+    status: account.status,
+    is_super_admin: account.is_super_admin,
+  }
+}
 
 interface AuthContextValue {
   admin: AdminProfile | null
@@ -34,8 +51,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const data = await authApi.login(username, password)
-    setAuth(data.token, data.admin)
-    setAdmin(data.admin)
+    setToken(data.token)
+    const account = await authApi.getMe()
+    const profile = accountToProfile(account)
+    setAuth(data.token, profile)
+    setAdmin(profile)
   }, [])
 
   const logout = useCallback(async () => {

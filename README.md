@@ -22,6 +22,7 @@ Telegram Bot API Relay 是一个基于 Go 语言开发的反向代理/中继服�
 ├── cmd/cron              # 定时任务入口
 ├── configs               # config.dev.yaml / config.prod.yaml
 ├── internal              # handler / service / repository / model / router / thirdparty
+├── manage                # 配套的管理后台
 ├── migrations            # sql-migrate 迁移文件
 ├── pkg                   # logger / db / redis / response / utils
 └── openapidocs           # 对外端 openapi.yaml、管理端 openapi_manage.yaml、文档页 docs.html
@@ -56,7 +57,7 @@ docker compose up -d mysql redis
 go run cmd/server/main.go
 ```
 
-用 Docker 启动 MySQL、Redis、server 和 cron：
+用 Docker 构建或更新镜像，并在后台启动 MySQL、Redis、server 和 cron：
 
 ```bash
 docker compose --profile app up --build -d
@@ -70,6 +71,12 @@ docker compose --profile app up --build -d
 
 ```bash
 docker compose --profile app down
+```
+
+只构建指定服务镜像，不启动容器
+```
+docker compose --profile app build server cron
+
 ```
 
 统一响应格式：
